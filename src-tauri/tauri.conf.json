@@ -59,10 +59,10 @@
         "title": "Réglages Halo",
         "decorations": false,
         "resizable": true,
-        "minWidth": 780,
+        "minWidth": 760,
         "minHeight": 520,
-        "width": 1040,
-        "height": 700,
+        "width": 1120,
+        "height": 760,
         "center": true,
         "shadow": true,
         "visible": false,
@@ -82,6 +82,21 @@
         "focus": false,
         "width": 640,
         "height": 480
+      },
+      {
+        "label": "overview",
+        "url": "index.html?w=overview",
+        "title": "Halo Vue d'ensemble",
+        "decorations": false,
+        "resizable": false,
+        "skipTaskbar": true,
+        "shadow": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "focus": false,
+        "width": 1200,
+        "height": 800
       }
     ],
     "security": {

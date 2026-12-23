@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 #[cfg(target_os = "linux")]
 mod media_linux;
 mod fullscreen;
+mod wm;
 
 // ---------- Exécution PowerShell silencieuse (Windows) ----------
 #[cfg(windows)]
@@ -26,21 +27,47 @@ fn ps(script: &str, env: Option<(&str, &str)>) -> Option<String> {
 // ---------- Mode "shell" : barre Windows masquée + zone de travail réduite ----------
 static SHELL: AtomicBool = AtomicBool::new(false);
 static ORIG: OnceLock<(i32, i32, i32, i32)> = OnceLock::new(); // zone de travail d'origine
-static DOCK: Mutex<(f64, f64)> = Mutex::new((720.0, 150.0));
-static DOCK_BAR: Mutex<f64> = Mutex::new(90.0); // hauteur (px logiques) occupée par la barre du dock depuis le bas de l'écran
 
-#[cfg(windows)]
-fn shell_apply(hide: bool, a: (i32, i32, i32, i32)) {
-    let show = if hide { 0 } else { 5 };
-    let def = "Add-Type -Namespace H -Name N -MemberDefinition '[DllImport(\"user32.dll\")] public static extern IntPtr FindWindow(string c,string n); [DllImport(\"user32.dll\")] public static extern IntPtr FindWindowEx(IntPtr p,IntPtr a,string c,string n); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h,int c); [DllImport(\"user32.dll\")] public static extern bool SystemParametersInfo(int a,int b,int[] r,int c);';";
-    let script = format!("{def} $h=[H.N]::FindWindow('Shell_TrayWnd',$null); [H.N]::ShowWindow($h,{show})|Out-Null; $s=[IntPtr]::Zero; while(($s=[H.N]::FindWindowEx([IntPtr]::Zero,$s,'Shell_SecondaryTrayWnd',$null)) -ne [IntPtr]::Zero){{ [H.N]::ShowWindow($s,{show})|Out-Null }}; [H.N]::SystemParametersInfo(47,0,[int[]]@({},{},{},{}),3)|Out-Null", a.0, a.1, a.2, a.3);
-    let _ = ps(&script, None);
+/// Le dock tel que l'interface le demande (px logiques)
+#[derive(Clone, Copy, PartialEq)]
+enum Edge { Bottom, Left, Right }
+#[derive(Clone, Copy)]
+struct DockSpec {
+    w: f64,
+    h: f64,
+    edge: Edge,
+    /// Sur toute la longueur du bord (panneau façon Ubuntu)
+    full: bool,
+    /// Largeur du bord que les fenêtres doivent lui laisser (0 : masqué automatiquement)
+    reserve: f64,
+    /// Hauteur occupée en bas de l'écran (la recherche se pose juste au-dessus)
+    bar: f64,
+    on: bool,
+}
+static DOCK: Mutex<DockSpec> = Mutex::new(DockSpec { w: 720.0, h: 150.0, edge: Edge::Bottom, full: false, reserve: 96.0, bar: 90.0, on: true });
+const TOPBAR_H: f64 = 32.0;
+fn dock_spec() -> DockSpec { *DOCK.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// Bords réservés sur chaque écran : la barre du haut et le dock
+fn reserves() -> wm::Reserve {
+    let d = dock_spec();
+    let side = |e: Edge| if d.on && d.edge == e { d.reserve } else { 0.0 };
+    wm::Reserve { top: TOPBAR_H, left: side(Edge::Left), right: side(Edge::Right), bottom: side(Edge::Bottom) }
 }
 
-/// Zone de travail que Halo réserve sur l'écran principal : entre la barre du haut (32 px) et le dock (96 px)
+/// Barre des tâches et zone de travail : appels natifs, donc instantanés (c'était un PowerShell à chaque fois)
+#[cfg(windows)]
+fn shell_apply(hide: bool, a: (i32, i32, i32, i32)) {
+    wm::win::taskbars(!hide);
+    winpos::set_work_area(a);
+}
+
+/// Zone de travail que Halo réserve sur l'écran principal : entre la barre du haut et le dock
 #[cfg_attr(not(windows), allow(dead_code))]
 fn reserved_area(g: &Geo) -> (i32, i32, i32, i32) {
-    (g.x, g.y + (32.0 * g.s) as i32, g.x + g.w as i32, g.y + g.h as i32 - (96.0 * g.s) as i32)
+    let r = reserves();
+    let px = |v: f64| (v * g.s) as i32;
+    (g.x + px(r.left), g.y + px(r.top), g.x + g.w as i32 - px(r.right), g.y + g.h as i32 - px(r.bottom))
 }
 #[cfg_attr(not(windows), allow(dead_code))]
 fn full_area(g: &Geo) -> (i32, i32, i32, i32) { (g.x, g.y, g.x + g.w as i32, g.y + g.h as i32) }
@@ -63,8 +90,7 @@ fn apply_shell(app: &AppHandle, enabled: bool) {
             shell_apply(enabled, area);
         }
     }
-    let (w, h) = *DOCK.lock().unwrap();
-    place_dock(app, w, h);
+    place_dock(app);
 }
 
 fn shell_restore() {
@@ -156,11 +182,7 @@ mod winpos {
         fn GetWindowRect(hwnd: isize, r: *mut Rect) -> i32;
         fn SetWindowRgn(hwnd: isize, rgn: isize, redraw: i32) -> i32;
         fn SetWindowLongW(hwnd: isize, index: i32, value: i32) -> i32;
-        fn IsWindowVisible(hwnd: isize) -> i32;
         fn GetWindowLongW(hwnd: isize, index: i32) -> i32;
-        fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
-        fn FindWindowW(class: *const u16, title: *const u16) -> isize;
-        fn FindWindowExW(parent: isize, after: isize, class: *const u16, title: *const u16) -> isize;
     }
     #[link(name = "gdi32")]
     extern "system" {
@@ -199,10 +221,9 @@ mod winpos {
     const GWL_EXSTYLE: i32 = -20;
 
     /// Fixe la zone de travail de l'écran principal (SPI_SETWORKAREA) : Windows redimensionne alors les fenêtres agrandies.
-    /// Appel natif (et non PowerShell) : il faut qu'il soit instantané quand une fenêtre est agrandie.
     pub fn set_work_area(a: (i32, i32, i32, i32)) {
         let mut r = Rect { left: a.0, top: a.1, right: a.2, bottom: a.3 };
-        // 0x002F = SPI_SETWORKAREA ; 3 = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE (comme le script PowerShell de apply_shell)
+        // 0x002F = SPI_SETWORKAREA ; 3 = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE
         unsafe { SystemParametersInfoW(0x002F, 0, &mut r as *mut Rect as *mut c_void, 3); }
     }
 
@@ -215,23 +236,6 @@ mod winpos {
             SetWindowLongW(h, GWL_STYLE, new_style as i32);
             SetWindowLongW(h, GWL_EXSTYLE, new_ex as i32);
             SetWindowPos(h, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        }
-    }
-
-    /// Barre des tâches Windows (écran principal et écrans secondaires) : la recache si Windows l'a réaffichée
-    pub fn hide_taskbars() {
-        let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
-        unsafe {
-            let main = wide("Shell_TrayWnd");
-            let h = FindWindowW(main.as_ptr(), std::ptr::null());
-            if h != 0 && IsWindowVisible(h) != 0 { ShowWindow(h, 0); } // SW_HIDE
-            let second = wide("Shell_SecondaryTrayWnd");
-            let mut s = 0isize;
-            loop {
-                s = FindWindowExW(0, s, second.as_ptr(), std::ptr::null());
-                if s == 0 { break; }
-                if IsWindowVisible(s) != 0 { ShowWindow(s, 0); }
-            }
         }
     }
 
@@ -341,80 +345,8 @@ mod winpos {
     }
 }
 
-// ---------- Touche Windows désactivée ----------
-// Avec la barre des tâches masquée, la touche Windows (menu Démarrer) fait réapparaître la barre Windows par-dessus Halo.
-// Un hook clavier global (WH_KEYBOARD_LL) avale donc les touches Windows gauche et droite (et, par conséquent, tous les
-// raccourcis Win+…). Le hook vit tant que Halo tourne : il disparaît tout seul quand on quitte Halo (la touche Windows revient).
-#[cfg(windows)]
-mod winkey {
-    #[repr(C)]
-    struct KbdLlHook { vk: u32, scan: u32, flags: u32, time: u32, extra: usize }
-
-    #[repr(C)]
-    #[derive(Default, Clone, Copy)]
-    struct Pt { x: i32, y: i32 }
-
-    #[repr(C)]
-    #[derive(Default, Clone, Copy)]
-    struct Msg { hwnd: isize, message: u32, wparam: usize, lparam: isize, time: u32, pt: Pt }
-
-    type HookProc = unsafe extern "system" fn(i32, usize, isize) -> isize;
-
-    #[link(name = "user32")]
-    extern "system" {
-        fn SetWindowsHookExW(id: i32, f: HookProc, module: isize, thread: u32) -> isize;
-        fn CallNextHookEx(hook: isize, code: i32, wparam: usize, lparam: isize) -> isize;
-        fn UnhookWindowsHookEx(hook: isize) -> i32;
-        fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
-        fn TranslateMessage(msg: *const Msg) -> i32;
-        fn DispatchMessageW(msg: *const Msg) -> isize;
-        fn GetAsyncKeyState(vk: i32) -> i16;
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetModuleHandleW(name: *const u16) -> isize;
-    }
-
-    const WH_KEYBOARD_LL: i32 = 13;
-    const HC_ACTION: i32 = 0;
-    const VK_LWIN: u32 = 0x5B;
-    const VK_RWIN: u32 = 0x5C;
-    const VK_ESCAPE: u32 = 0x1B;
-    const VK_SHIFT: i32 = 0x10;
-    const VK_CONTROL: i32 = 0x11;
-    const VK_MENU: i32 = 0x12; // Alt
-
-    unsafe extern "system" fn hook_proc(code: i32, wparam: usize, lparam: isize) -> isize {
-        if code == HC_ACTION && lparam != 0 {
-            let k = &*(lparam as *const KbdLlHook);
-            // Appui ET relâchement de la touche Windows : avalés, le système ne les voit jamais
-            if k.vk == VK_LWIN || k.vk == VK_RWIN { return 1; }
-            // Ctrl + Échap ouvre aussi le menu Démarrer : bloqué (Ctrl + Maj + Échap, le gestionnaire des tâches, reste disponible)
-            if k.vk == VK_ESCAPE {
-                let down = |vk: i32| (GetAsyncKeyState(vk) as u16) & 0x8000 != 0;
-                if down(VK_CONTROL) && !down(VK_SHIFT) && !down(VK_MENU) { return 1; }
-            }
-        }
-        CallNextHookEx(0, code, wparam, lparam)
-    }
-
-    /// Lance le hook dans un thread dédié (un hook clavier global a besoin d'une boucle de messages)
-    pub fn start() {
-        std::thread::spawn(|| unsafe {
-            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, hook_proc, GetModuleHandleW(std::ptr::null()), 0);
-            if hook == 0 { return; }
-            let mut m = Msg::default();
-            while GetMessageW(&mut m, 0, 0, 0) > 0 {
-                TranslateMessage(&m);
-                DispatchMessageW(&m);
-            }
-            UnhookWindowsHookEx(hook);
-        });
-    }
-}
-
 /// Fenêtres de Halo qui ne doivent JAMAIS avoir de cadre Windows (la fenêtre Réglages, elle, se redimensionne : on n'y touche pas)
-const FRAMELESS: [&str; 4] = ["desktop", "topbar", "dock", "search"];
+const FRAMELESS: [&str; 5] = ["desktop", "topbar", "dock", "search", "overview"];
 
 /// Remet les fenêtres de Halo sans cadre Windows (au cas où il serait revenu, par ex. après un masquage / affichage)
 /// et s'assure qu'il ne puisse plus revenir (garde-fou installé sur chaque fenêtre, y compris celles d'un écran qu'on vient de brancher)
@@ -451,6 +383,8 @@ fn place_window(w: &tauri::WebviewWindow, x: i32, y: i32, width: u32, height: u3
 }
 
 fn place_desktop(app: &AppHandle) {
+    #[cfg(windows)]
+    wm::win::set_desktops(windows_of(app, "desktop").iter().filter_map(|w| w.hwnd().ok()).map(|h| h.0 as isize).collect());
     for w in windows_of(app, "desktop") {
         if let Some(g) = geo_for(app, w.label()) { place_window(&w, g.x, g.y, g.w, g.h); }
     }
@@ -463,14 +397,25 @@ fn place_topbar(app: &AppHandle, h: f64) {
 }
 /// Bas de la zone du dock sur un écran
 fn dock_bottom(g: &Geo) -> i32 { if SHELL.load(Ordering::Relaxed) { g.y + g.h as i32 } else { g.wa_bottom } }
-fn place_dock(app: &AppHandle, width: f64, height: f64) {
+fn place_dock(app: &AppHandle) {
+    let d = dock_spec();
     for w in windows_of(app, "dock") {
         if let Some(g) = geo_for(app, w.label()) {
-            let dw = (width * g.s) as u32;
-            let dh = (height * g.s) as u32;
-            let bottom = dock_bottom(&g);
-            let x = g.x + (g.w.saturating_sub(dw) / 2) as i32;
-            place_window(&w, x, bottom - dh as i32, dw, dh);
+            let (top, bottom) = (g.y + (TOPBAR_H * g.s) as i32, dock_bottom(&g));
+            let (long, across) = if d.edge == Edge::Bottom { (g.w as i32, bottom - g.y) } else { (bottom - top, g.w as i32) };
+            let fit = |v: f64, max: i32| ((v * g.s) as i32).clamp(1, max.max(1));
+            let (dw, dh) = match (d.edge, d.full) {
+                (Edge::Bottom, true) => (long, fit(d.h, across)),
+                (Edge::Bottom, false) => (fit(d.w, long), fit(d.h, across)),
+                (_, true) => (fit(d.w, across), long),
+                (_, false) => (fit(d.w, across), fit(d.h, long)),
+            };
+            let (x, y) = match d.edge {
+                Edge::Bottom => (g.x + (g.w as i32 - dw) / 2, bottom - dh),
+                Edge::Left => (g.x, top + (bottom - top - dh) / 2),
+                Edge::Right => (g.x + g.w as i32 - dw, top + (bottom - top - dh) / 2),
+            };
+            place_window(&w, x, y, dw as u32, dh as u32);
         }
     }
 }
@@ -522,13 +467,14 @@ static REVEAL: Mutex<Vec<((i32, i32), bool, bool)>> = Mutex::new(Vec::new()); //
 fn apply_fullscreen(app: &AppHandle, heal: bool) {
     let fs: Vec<(i32, i32)> = FS_MON.lock().map(|g| g.clone()).unwrap_or_default();
     let rev = REVEAL.lock().map(|g| g.clone()).unwrap_or_default();
+    let dock_on = dock_spec().on;
     for base in ["topbar", "dock"] {
         for w in windows_of(app, base) {
             let covered = geo_for(app, w.label()).map(|g| {
                 let o = (g.x, g.y);
                 let recalled = rev.iter().any(|(ro, top, bottom)| *ro == o && if base == "topbar" { *top } else { *bottom });
                 fs.contains(&o) && !recalled
-            }).unwrap_or(false);
+            }).unwrap_or(false) || (base == "dock" && !dock_on);
             let visible = w.is_visible().unwrap_or(true);
             if covered && visible { let _ = w.hide(); }
             else if !covered && !visible { let _ = w.show(); }
@@ -560,7 +506,8 @@ fn detect_fullscreen(sc: &Screens, opts: fullscreen::Opts) -> Vec<fullscreen::Mo
     {
         // Zone que Halo réserve sur l'écran principal (connue d'avance : voir fullscreen::win::detect)
         let reserved = if SHELL.load(Ordering::Relaxed) {
-            sc.primary.map(|(r, s)| fullscreen::Rect::new(r.left, r.top + (32.0 * s) as i32, r.right, r.bottom - (96.0 * s) as i32))
+            let v = reserves();
+            sc.primary.map(|(r, s)| fullscreen::Rect::new(r.left + (v.left * s) as i32, r.top + (v.top * s) as i32, r.right - (v.right * s) as i32, r.bottom - (v.bottom * s) as i32))
         } else { None };
         fullscreen::win::detect(opts, reserved)
     }
@@ -644,7 +591,7 @@ fn start_fullscreen_watch(app: AppHandle) {
             n = n.wrapping_add(1);
             if n % (3000 / step) == 0 { screens = read_screens(&app); }
             let enabled = FS_HIDE.load(Ordering::Relaxed);
-            let opts = fullscreen::Opts { hide_maximized: HIDE_MAX.load(Ordering::Relaxed) };
+            let opts = fullscreen::Opts { hide_maximized: HIDE_MAX.load(Ordering::Relaxed) && !wm::on() };
             let verdicts = if enabled { detect_fullscreen(&screens, opts) } else { Vec::new() };
             let (now, key, text) = fullscreen::summarize(&verdicts);
             if key != last_key { fs_log(&app, &text); last_key = key; }
@@ -710,7 +657,7 @@ fn start_frame_watch(app: AppHandle) {
                     if let Ok(h) = w.hwnd() { winpos::strip_frame(h.0 as isize); }
                 }
             }
-            if tick % 4 == 0 && SHELL.load(Ordering::Relaxed) { winpos::hide_taskbars(); }
+            if tick % 4 == 0 && SHELL.load(Ordering::Relaxed) { wm::win::taskbars(false); }
         }
     });
     #[cfg(not(windows))]
@@ -729,8 +676,7 @@ fn start_monitor_watch(app: AppHandle) {
                 ensure_screen_windows(&app);
                 place_desktop(&app);
                 place_topbar(&app, 32.0);
-                let (dw, dh) = *DOCK.lock().unwrap();
-                place_dock(&app, dw, dh);
+                place_dock(&app);
                 heal_frames(&app); // AVANT l'affichage : une fenêtre toute neuve ne doit jamais apparaître avec sa barre de titre
                 for base in SCREEN_WINDOWS { for w in windows_of(&app, base) { let _ = w.show(); } }
                 heal_frames(&app);
@@ -747,11 +693,31 @@ fn start_monitor_watch(app: AppHandle) {
     });
 }
 
+/// Taille et place du dock, envoyées par l'interface à chaque changement (réglages, menu ouvert, masquage automatique)
 #[tauri::command]
-fn fit_dock(app: AppHandle, width: f64, height: f64, bar: Option<f64>) {
-    if let Some(b) = bar { if let Ok(mut g) = DOCK_BAR.lock() { *g = b.clamp(40.0, 400.0); } }
-    *DOCK.lock().unwrap() = (width, height);
-    place_dock(&app, width, height);
+fn fit_dock(app: AppHandle, width: f64, height: f64, bar: Option<f64>, edge: Option<String>, full: Option<bool>, reserve: Option<f64>, on: Option<bool>) {
+    let before = reserves();
+    if let Ok(mut d) = DOCK.lock() {
+        d.w = width.clamp(1.0, 8000.0);
+        d.h = height.clamp(1.0, 8000.0);
+        d.edge = match edge.as_deref() { Some("left") => Edge::Left, Some("right") => Edge::Right, _ => Edge::Bottom };
+        d.full = full.unwrap_or(false);
+        if let Some(b) = bar { d.bar = b.clamp(0.0, 400.0); }
+        if let Some(r) = reserve { d.reserve = r.clamp(0.0, 400.0); }
+        d.on = on.unwrap_or(true);
+    }
+    place_dock(&app);
+    apply_fullscreen(&app, false); // affiche ou masque le dock si l'option vient de changer
+    let after = reserves();
+    if after == before { return; }
+    wm::set_reserve(after);
+    #[cfg(windows)]
+    if SHELL.load(Ordering::Relaxed) && !EXPANDED.load(Ordering::Relaxed) {
+        if let Some(g) = geo(&app) {
+            let a = reserved_area(&g);
+            std::thread::spawn(move || { let _g = WORK_AREA.lock(); winpos::set_work_area(a); });
+        }
+    }
 }
 
 /// La barre qui s'agrandit (centre de contrôle) est celle de l'écran où l'on a cliqué
@@ -766,8 +732,9 @@ fn quit(app: AppHandle) { app.exit(0); }
 // ---------- Alimentation : veille, arrêt, redémarrage, verrouillage, déconnexion ----------
 #[tauri::command]
 fn power_action(action: String) -> bool {
-    // Avant d'éteindre / redémarrer / se déconnecter : on rend sa barre des tâches à Windows
-    if matches!(action.as_str(), "shutdown" | "restart" | "logoff") { shell_restore(); }
+    // Avant d'éteindre / redémarrer / se déconnecter : les fenêtres reprennent leur place (certains logiciels la mémorisent) et la barre
+    // des tâches revient
+    if matches!(action.as_str(), "shutdown" | "restart" | "logoff") { wm::stop(); shell_restore(); }
     power_run(&action)
 }
 
@@ -808,29 +775,13 @@ fn power_run(_action: &str) -> bool { false }
 
 // ---------- Applications ouvertes ----------
 #[derive(Serialize)]
-struct AppWindow { pid: u32, name: String, title: String, path: String }
+struct AppWindow { id: isize, pid: u32, name: String, title: String, path: String, min: bool }
 
-const SKIP: [&str; 5] = ["halo-desktop", "textinputhost", "searchhost", "startmenuexperiencehost", "shellexperiencehost"];
-
+/// Une entrée par fenêtre, comme dans Alt + Tab. Afficher, réduire et fermer passent par `wm_action` (« focus:id », « min:id », « close:id »).
 #[tauri::command]
 async fn list_windows() -> Vec<AppWindow> {
     #[cfg(windows)]
-    {
-        let out = ps("Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | Select-Object Id,ProcessName,MainWindowTitle,Path | ConvertTo-Json -Compress", None)
-            .unwrap_or_default();
-        let v: serde_json::Value = serde_json::from_str(&out).unwrap_or(serde_json::Value::Null);
-        let items = match v {
-            serde_json::Value::Array(a) => a,
-            o @ serde_json::Value::Object(_) => vec![o],
-            _ => vec![],
-        };
-        return items.iter().filter_map(|o| Some(AppWindow {
-            pid: o["Id"].as_u64()? as u32,
-            name: o["ProcessName"].as_str()?.to_string(),
-            title: o["MainWindowTitle"].as_str().unwrap_or("").to_string(),
-            path: o["Path"].as_str().unwrap_or("").to_string(),
-        })).filter(|a| { let l = a.name.to_lowercase(); !SKIP.iter().any(|n| *n == l) }).collect();
-    }
+    { wm::win::apps().into_iter().map(|a| AppWindow { id: a.id, pid: a.pid, name: a.name, title: a.title, path: a.path, min: a.min }).collect() }
     #[cfg(not(windows))]
     { Vec::new() } // Linux : à faire (X11 _NET_CLIENT_LIST / wlr-foreign-toplevel)
 }
@@ -844,17 +795,6 @@ async fn app_icon(path: String) -> Option<String> {
     }
     #[cfg(not(windows))]
     { let _ = path; None }
-}
-
-#[tauri::command]
-async fn focus_window(pid: u32) {
-    #[cfg(windows)]
-    {
-        let script = format!("Add-Type -Namespace W -Name U -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr h,int c);'; $h=(Get-Process -Id {pid}).MainWindowHandle; [W.U]::ShowWindowAsync($h,9)|Out-Null; (New-Object -ComObject WScript.Shell).AppActivate({pid})|Out-Null");
-        let _ = ps(&script, None);
-    }
-    #[cfg(not(windows))]
-    { let _ = pid; }
 }
 
 #[tauri::command]
@@ -874,31 +814,13 @@ fn launch(target: String) {
         let _ = c.creation_flags(0x0800_0000).spawn();
     }
     #[cfg(target_os = "linux")]
-    { let _ = std::process::Command::new("xdg-open").arg(&target).spawn(); }
-}
-
-
-#[tauri::command]
-async fn minimize_window(pid: u32) {
-    #[cfg(windows)]
     {
-        let script = format!("Add-Type -Namespace W -Name U -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr h,int c);'; $h=(Get-Process -Id {pid}).MainWindowHandle; [W.U]::ShowWindowAsync($h,6)|Out-Null");
-        let _ = ps(&script, None);
+        let t = target.trim();
+        let own = !t.contains(['/', ':', ' ']); // nom de programme (terminal, firefox…) ; sinon fichier, dossier ou lien
+        if !own || std::process::Command::new(t).spawn().is_err() { let _ = std::process::Command::new("xdg-open").arg(t).spawn(); }
     }
-    #[cfg(not(windows))]
-    { let _ = pid; }
 }
 
-// Fermeture "propre" (comme le bouton X) ; l'Explorateur/shell est protégé
-#[tauri::command]
-async fn quit_app(pid: u32) {
-    #[cfg(windows)]
-    {
-        let _ = ps(&format!("$p=Get-Process -Id {pid}; if($p.ProcessName -ne 'explorer'){{ $p.CloseMainWindow()|Out-Null }}"), None);
-    }
-    #[cfg(not(windows))]
-    { let _ = pid; }
-}
 
 // ---------- Applications en arrière-plan (la petite flèche « icônes cachées » de Windows) ----------
 #[derive(Serialize)]
@@ -981,12 +903,10 @@ struct SystemStatus { network: bool, battery: Option<u8>, charging: bool }
 async fn get_system_status() -> SystemStatus {
     #[cfg(windows)]
     {
-        let s = ps("$b=Get-CimInstance Win32_Battery|Select-Object -First 1; $n=Get-NetAdapter -Physical|Where-Object{$_.Status -eq 'Up'}|Select-Object -First 1; $bat=if($b){$b.EstimatedChargeRemaining}else{-1}; $chg=if($b -and $b.BatteryStatus -eq 2){1}else{0}; $net=if($n){1}else{0}; \"$bat,$chg,$net\"", None).unwrap_or_default();
-        let p: Vec<i32> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-        if p.len() == 3 {
-            return SystemStatus { network: p[2] == 1, battery: if p[0] >= 0 { Some(p[0] as u8) } else { None }, charging: p[1] == 1 };
-        }
+        let (battery, charging) = wm::win::power();
+        return SystemStatus { network: wm::win::online(), battery, charging };
     }
+    #[cfg(not(windows))]
     SystemStatus { network: true, battery: None, charging: false }
 }
 
@@ -1512,7 +1432,7 @@ fn show_search(app: &AppHandle) {
     if let (Some(g), Some(w)) = (g, app.get_webview_window("search")) {
         let s = g.s;
         // La recherche se pose juste au-dessus du dock, centrée sur l'écran ; elle grandit vers le haut
-        let bar = DOCK_BAR.lock().map(|b| *b).unwrap_or(90.0);
+        let bar = { let d = dock_spec(); if d.on && d.edge == Edge::Bottom { d.bar } else { 24.0 } };
         let bottom = dock_bottom(&g) - ((bar + 10.0) * s) as i32;
         let top_limit = g.y + (32.0 * s) as i32 + (12.0 * s) as i32; // sous la barre du haut
         let width = (640.0 * s).min(g.w as f64 * 0.94);
@@ -1548,14 +1468,106 @@ fn open_search(app: AppHandle) {
 #[tauri::command]
 fn hide_search(app: AppHandle) { hide_search_win(&app); }
 
+// ---------- Vue d'ensemble : espaces de travail, applications, aide-mémoire des raccourcis ----------
+static OVERVIEW_MODE: Mutex<String> = Mutex::new(String::new());
+static OVERVIEW_SHOWN: AtomicU64 = AtomicU64::new(0);
+static OVERVIEW_HIDDEN: AtomicU64 = AtomicU64::new(0);
+
+/// Écran où l'on travaille : celui de la fenêtre active quand le pavage est actif, sinon celui de la souris
+fn geo_active(app: &AppHandle) -> Option<Geo> {
+    let at = wm::wm_state().outs.iter().find(|o| o.active).map(|o| (o.x, o.y));
+    at.and_then(|p| layout(app).into_iter().find(|g| (g.x, g.y) == p)).or_else(|| geo_at_cursor(app)).or_else(|| geo(app))
+}
+
+fn show_overview(app: &AppHandle, mode: &str) {
+    let Some(w) = app.get_webview_window("overview") else { return };
+    let open = w.is_visible().unwrap_or(false);
+    let same = OVERVIEW_MODE.lock().map(|m| *m == mode).unwrap_or(false);
+    if open && same { hide_overview_win(app); return; }
+    // Clic sur « Activités » alors que la vue vient de se fermer en perdant le focus : on ne la rouvre pas
+    if !open && same && now_ms().saturating_sub(OVERVIEW_HIDDEN.load(Ordering::Relaxed)) < 300 { return; }
+    if let Ok(mut m) = OVERVIEW_MODE.lock() { *m = mode.to_string(); }
+    let Some(g) = geo_active(app) else { return };
+    // La barre du haut et le dock restent visibles et utilisables autour
+    let r = reserves();
+    let px = |v: f64| (v * g.s) as i32;
+    let (x, y) = (g.x + px(r.left), g.y + px(r.top));
+    let (width, height) = ((g.w as i32 - px(r.left) - px(r.right)).max(300), (g.h as i32 - px(r.top) - px(r.bottom)).max(300));
+    if !open { place_window(&w, x, y, width as u32, height as u32); }
+    OVERVIEW_SHOWN.store(now_ms(), Ordering::Relaxed);
+    let _ = app.emit_to("overview", "halo-overview", serde_json::json!({ "mode": mode, "x": x - g.x, "y": y - g.y, "sx": g.x, "sy": g.y, "scale": g.s }));
+    let _ = w.show();
+    #[cfg(windows)]
+    { if let Ok(h) = w.hwnd() { winpos::strip_frame(h.0 as isize); } }
+    let _ = w.set_focus();
+}
+
+fn hide_overview_win(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("overview") else { return };
+    #[cfg(windows)]
+    { if let Ok(h) = w.hwnd() { wm::win::thumbs(h.0 as isize, &[]); } }
+    if w.is_visible().unwrap_or(false) { OVERVIEW_HIDDEN.store(now_ms(), Ordering::Relaxed); }
+    let _ = w.hide();
+    let _ = app.emit_to("overview", "halo-overview", serde_json::Value::Null);
+}
+
+#[tauri::command]
+fn open_overview(app: AppHandle, mode: Option<String>) {
+    let m = match mode.as_deref() { Some("apps") => "apps", Some("keys") => "keys", _ => "overview" };
+    show_overview(&app, m);
+}
+#[tauri::command]
+fn hide_overview(app: AppHandle) { hide_overview_win(&app); }
+
+#[derive(serde::Deserialize)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Thumb { id: isize, x: i32, y: i32, w: i32, h: i32 }
+/// Images en direct des fenêtres, dessinées par Windows dans la vue d'ensemble (pixels physiques, relatifs à sa fenêtre)
+#[tauri::command]
+fn overview_thumbs(app: AppHandle, items: Vec<Thumb>) {
+    #[cfg(windows)]
+    if let Some(w) = app.get_webview_window("overview") {
+        if !w.is_visible().unwrap_or(false) { return; }
+        let v: Vec<(isize, wm::layout::Rect)> = items.iter().map(|t| (t.id, wm::layout::Rect::new(t.x, t.y, t.w, t.h))).collect();
+        if let Ok(h) = w.hwnd() { wm::win::thumbs(h.0 as isize, &v); }
+    }
+    #[cfg(not(windows))]
+    { let _ = (app, items); }
+}
+
+/// Actions qui concernent Halo et non les fenêtres rangées. Renvoie faux si ce n'en est pas une.
+fn ui_action(app: &AppHandle, a: &str) -> bool {
+    match a {
+        "overview" | "apps" => show_overview(app, a),
+        "cheatsheet" => show_overview(app, "keys"),
+        "search" => open_search(app.clone()),
+        "terminal" => {
+            #[cfg(windows)]
+            let t = {
+                let wt = std::env::var("LOCALAPPDATA").map(|p| std::path::Path::new(&p).join(r"Microsoft\WindowsApps\wt.exe")).ok();
+                // Un raccourci d'application du Store n'est pas un fichier ordinaire : `exists` peut dire non, `symlink_metadata` le voit
+                if wt.map(|p| std::fs::symlink_metadata(p).is_ok()).unwrap_or(false) { "wt" } else { "powershell" }
+            };
+            #[cfg(not(windows))]
+            let t = "x-terminal-emulator";
+            launch(t.into());
+        }
+        // Le pavage est un réglage : c'est l'interface qui le change, pour que tout reste d'accord
+        "toggle" => { let _ = app.emit_to("topbar", "halo-toggle-tiling", true); }
+        "none" | "start" => {}
+        _ => match a.strip_prefix("launch:") { Some(t) if !t.trim().is_empty() => launch(t.to_string()), _ => return false },
+    }
+    true
+}
+
 // ---------- Fenêtre Réglages ----------
 fn show_settings(app: &AppHandle, page: Option<String>) {
     if let (Some(g), Some(w)) = (geo(app), app.get_webview_window("settings")) {
         let s = g.s;
         let top = 32.0 * s;
         let avail_h = g.h as f64 - top - 120.0 * s; // barre du haut + dock
-        let width = (1040.0 * s).min(g.w as f64 * 0.94);
-        let height = (700.0 * s).min(avail_h - 16.0 * s);
+        let width = (1120.0 * s).min(g.w as f64 * 0.94);
+        let height = (760.0 * s).min(avail_h - 16.0 * s);
         let x = g.x + ((g.w as f64 - width) / 2.0) as i32;
         let y = g.y + (top + (avail_h - height) / 2.0) as i32;
         let _ = w.set_size(PhysicalSize::new(width as u32, height as u32));
@@ -1579,17 +1591,31 @@ fn open_settings(app: AppHandle, page: Option<String>) { show_settings(&app, pag
 #[tauri::command]
 fn hide_settings(app: AppHandle) { hide_settings_win(&app); }
 
+/// « halo-desktop.exe --restaurer » (voir restaurer-windows.bat) : après un arrêt brutal, ramène les fenêtres restées hors de l'écran et la
+/// barre des tâches, sans lancer Halo
+#[cfg(windows)]
+fn restore_only() -> bool {
+    if !std::env::args().any(|a| a == "--restaurer") { return false; }
+    wm::win::taskbars(true);
+    wm::engine::Engine::new(wm::win::WinOs::default()).rescue();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    true
+}
+
 pub fn run() {
+    #[cfg(windows)]
+    if restore_only() { return; }
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Mutex::new(System::new()))
         .invoke_handler(tauri::generate_handler![
             fit_dock, set_shell_mode, set_topbar_expanded, quit, list_windows, app_icon,
-            focus_window, minimize_window, quit_app, list_downloads, launch, get_system_status, system_stats,
+            list_downloads, launch, get_system_status, system_stats,
             set_volume, set_mute, audio_device, audio_meter, media_control, fetch_cover, get_brightness, set_brightness,
             load_settings, save_settings, save_wallpaper, read_wallpaper, delete_wallpaper, media_chunk, media_path, read_media, power_action, list_background, quit_background,
-            open_settings, hide_settings, list_start_apps, get_app_icons, open_search, hide_search, set_fullscreen_hide, set_hide_maximized
+            open_settings, hide_settings, list_start_apps, get_app_icons, open_search, hide_search, set_fullscreen_hide, set_hide_maximized,
+            wm::wm_config, wm::wm_state, wm::wm_action, wm::wm_record, open_overview, hide_overview, overview_thumbs
         ])
         .on_window_event(|window, event| {
             // La fenêtre Réglages se masque au lieu de se fermer (réouverture instantanée)
@@ -1597,6 +1623,11 @@ pub fn run() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     hide_settings_win(window.app_handle());
+                }
+            }
+            if window.label() == "overview" {
+                if let tauri::WindowEvent::Focused(false) = event {
+                    if now_ms().saturating_sub(OVERVIEW_SHOWN.load(Ordering::Relaxed)) > 400 { hide_overview_win(window.app_handle()); }
                 }
             }
             // La recherche se referme dès qu'elle perd le focus (sauf juste après son ouverture)
@@ -1626,13 +1657,13 @@ pub fn run() {
             }
             place_desktop(h);
             place_topbar(h, 32.0);
-            place_dock(h, 720.0, 150.0);
+            place_dock(h);
             for label in ["desktop", "topbar", "dock"] {
                 if let Some(w) = h.get_webview_window(label) { let _ = w.show(); }
             }
             heal_frames(h);
-            #[cfg(windows)]
-            winkey::start(); // touche Windows désactivée tant que Halo tourne
+            wm::start(h.clone()); // fenêtres, touche Windows et combinaisons
+            wm::set_reserve(reserves());
             let hh = h.clone();
             std::thread::spawn(move || apply_shell(&hh, true));
             start_monitor_watch(h.clone());
@@ -1649,6 +1680,6 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("erreur au lancement de Halo")
         .run(|_app, event| {
-            if let tauri::RunEvent::Exit = event { stop_sys_daemon(); shell_restore(); }
+            if let tauri::RunEvent::Exit = event { stop_sys_daemon(); wm::stop(); shell_restore(); }
         });
 }

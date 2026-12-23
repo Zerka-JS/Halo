@@ -9,7 +9,8 @@
     "topbar-*",
     "dock-*",
     "settings",
-    "search"
+    "search",
+    "overview"
   ],
   "permissions": [
     "core:default",
