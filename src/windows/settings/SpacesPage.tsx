@@ -12,7 +12,7 @@ const TAPS: { value: TapAction; label: string }[] = [
 export function TapRow() {
   const tap = useSettings((s) => s.keys.tap);
   return (
-    <Row label="Appui bref sur la touche Windows" hint="La touche « Super » de GNOME. Les combinaisons de Windows (Win + E, Win + V…) continuent de marcher quand Halo ne les utilise pas.">
+    <Row label="Appui bref sur la touche Windows" hint="La touche « Super » de GNOME. Les combinaisons de Windows (Win + E, Win + Maj + S…) continuent de marcher quand Halo ne les utilise pas.">
       <Select<TapAction> label="Appui bref sur la touche Windows" value={tap} options={TAPS} onChange={(v) => updateSettings((s) => ({ ...s, keys: { ...s.keys, tap: v } }))} />
     </Row>
   );

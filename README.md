@@ -35,7 +35,7 @@ Le job `linux` produit de la même façon le `.deb` et l'AppImage.
 
 ## Mode "shell"
 Au démarrage, Halo masque la barre des tâches Windows et réserve l'espace de la barre du haut et du dock.
-**La touche Windows commande Halo** : un appui bref ouvre la recherche ou la vue d'ensemble (au choix, dans **Réglages › Espaces et vue**), et Win + une touche
+**La touche Windows commande Halo** : un appui bref ouvre la recherche ou la vue d'ensemble (au choix, dans **Réglages › Espaces de travail**), et Win + une touche
 pilote les fenêtres (voir plus bas). Tu peux préférer Alt ou Ctrl + Alt comme touche de commande (**Réglages › Raccourcis**). Elle retrouve son rôle habituel dès qu'on quitte Halo.
 Les combinaisons **Win + L** (verrouiller) et **Ctrl + Alt + Suppr** appartiennent à Windows et marchent toujours.
 **Ctrl + Échap** (qui ouvre aussi le menu Démarrer) est bloqué lui aussi ; Ctrl + Maj + Échap (gestionnaire des tâches) reste disponible.
@@ -69,6 +69,7 @@ Les espaces de travail sont empilés **verticalement** et se créent tout seuls 
 - **Contour coloré** autour de la fenêtre active, espacement, coins, centrage, glissement animé, focus qui suit la souris : tout se règle.
 - **Règles d'applications** (**Réglages › Règles d'applications**) : laisser flotter ou ignorer un programme, lui donner une largeur ou un espace à l'ouverture. Aussi au clic droit dans le dock.
 - Les boîtes de dialogue, petites fenêtres fixes et jeux en plein écran ne sont pas rangés. Suspendre le pavage (`Win + Maj + Espace`, ou les réglages rapides) rend à chaque fenêtre sa place d'avant.
+- Quelques combinaisons de Windows changent de sens (`Win + D` ouvre la recherche ; `Win + V` rend une fenêtre flottante, au lieu de montrer le presse-papiers, quand le pavage est actif). Une combinaison retirée dans **Réglages › Raccourcis** redevient celle de Windows.
 - **Limite de Windows** : une application lancée **en administrateur** ne peut être déplacée que si Halo l'est aussi. Halo la laisse où elle est.
 - Sous Linux, le pavage est laissé au gestionnaire de fenêtres (niri, GNOME, KDE…).
 
@@ -164,7 +165,7 @@ Ouvrir : menu **Halo** (barre du haut) > Réglages, clic droit sur le bureau, ou
 - **Dock** : **en bas, à gauche ou à droite**, **flottant ou en panneau** sur toute la longueur du bord, masquage automatique, bouton Applications ; un point par fenêtre ouverte ; icônes à réordonner, loupe, espacement, arrondis.
   Clic : aller à la fenêtre (puis passer à la suivante). Clic du milieu : nouvelle fenêtre. Molette : passer d'une fenêtre à l'autre. Clic droit : liste des fenêtres.
 - **Widgets** : afficher / masquer tous les widgets, widgets sur tous les écrans, **grille magnétique**, opacité globale, menu du clic droit ; options de chaque widget, **dupliquer**.
-- **Pavage**, **Espaces et vue**, **Règles d'applications** : voir plus haut.
+- **Pavage**, **Espaces de travail**, **Règles d'applications** : voir plus haut.
 - **Raccourcis** : touche de commande, toutes les combinaisons de fenêtres, lancements personnels (`Win + B` → ton navigateur, par exemple), et les raccourcis **globaux** de Halo (recherche, réglages, fond d'écran suivant, thème, muet…). Clique sur un champ puis tape la combinaison ; la page signale les doublons et les combinaisons déjà prises.
 - **Recherche** : moteur web (Google, Bing, DuckDuckGo, Qwant, Ecosia, Brave, Startpage, ou adresse personnalisée avec `%s`), liens, raccourcis Halo, **calculatrice** (`12*3,5`, `(2+3)^2`, `sqrt(81)`, `20%`), **commandes système** (verrouiller, veille, redémarrer, arrêter, thème ; confirmation par un second Entrée), nombre de résultats, historique.
 - **Animations** : niveau, vitesse, performances (Qualité / Équilibré / Économie), **économie automatique sur batterie**, **mesure de fluidité**.
