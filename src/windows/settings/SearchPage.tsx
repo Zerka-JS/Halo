@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
-import { DEFAULTS, RESET_GROUPS, resetKeys, SEARCH_ENGINES, updateSettings, useSettings, webSearchUrl, type SearchCfg, type SearchEngine } from "../../lib/settings";
+import { DEFAULTS, isModified, RESET_GROUPS, resetKeys, SEARCH_ENGINES, updateSettings, useSettings, webSearchUrl, type SearchCfg, type SearchEngine } from "../../lib/settings";
 import { clearUsage } from "../../lib/search";
 import { Btn, PageHeader, Row, Section, Select, Slider, TextInput, Toggle } from "../../components/ui";
 
@@ -13,6 +13,7 @@ const ENGINES: { value: SearchEngine; label: string }[] = [
 
 export default function SearchPage() {
   const c = useSettings((s) => s.search);
+  const modified = useSettings((s) => isModified(s, ["search"]));
   const [cleared, setCleared] = useState(false);
   const set = (p: Partial<SearchCfg>) => updateSettings((s) => ({ ...s, search: { ...s.search, ...p } }));
   const flag = (k: BoolKey, label: string, hint: string, off?: boolean) => (
@@ -25,7 +26,7 @@ export default function SearchPage() {
   return (
     <>
       <PageHeader title="Recherche" desc="La recherche d'applications : moteur web, ce qu'elle propose et ce qu'elle retient."
-        onReset={() => resetKeys(RESET_GROUPS.search.keys)} />
+        onReset={() => resetKeys(RESET_GROUPS.search.keys)} modified={modified} />
 
       <Section title="Moteur de recherche web" desc="Utilisé quand tu choisis « Rechercher sur le web » dans la recherche.">
         <Row label="Moteur">

@@ -13,6 +13,8 @@ export interface WallpaperDef { id: string; name: string; tone: "dark" | "light"
 /** Fonds intégrés sobres (affichés par défaut) */
 export const SOBER_WALLPAPERS: WallpaperDef[] = [
   { id: "graphite", name: "Graphite", tone: "dark", group: "sober" },
+  { id: "aubergine", name: "Aubergine", tone: "dark", group: "sober" },
+  { id: "strips", name: "Colonnes", tone: "dark", group: "sober" },
   { id: "midnight", name: "Minuit", tone: "dark", group: "sober" },
   { id: "slate", name: "Ardoise", tone: "dark", group: "sober" },
   { id: "aurora", name: "Aurore", tone: "dark", group: "sober" },
@@ -559,6 +561,50 @@ function Ocean({ seed }: { seed: number }) {
   );
 }
 
+/** Aubergine et orange, avec un grand halo qui se lève dans l'angle : l'esprit des fonds d'Ubuntu */
+function Aubergine({ seed }: { seed: number }) {
+  const r = rng(seed);
+  const tilt = -14 + r() * 10, cx = 1180 + r() * 160;
+  return (
+    <Svg>
+      <defs>
+        <linearGradient id="au-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2c001e" /><stop offset=".45" stopColor="#5e2750" /><stop offset=".78" stopColor="#b0304a" /><stop offset="1" stopColor="#e95420" />
+        </linearGradient>
+        <radialGradient id="au-glow"><stop offset="0" stopColor="#ff9a5c" stopOpacity=".75" /><stop offset=".5" stopColor="#e95420" stopOpacity=".28" /><stop offset="1" stopColor="#e95420" stopOpacity="0" /></radialGradient>
+        <linearGradient id="au-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".02" /><stop offset="1" stopColor="#ffd2b0" stopOpacity=".2" /></linearGradient>
+      </defs>
+      <rect width="1600" height="1000" fill="url(#au-bg)" />
+      <circle cx={cx} cy="900" r="620" fill="url(#au-glow)" />
+      <g transform={`rotate(${tilt} ${cx} 900)`}>
+        {[860, 690, 530, 385, 255, 140].map((R, i) => <circle key={R} cx={cx} cy="900" r={R} fill="url(#au-ring)" opacity={0.35 + i * 0.11} />)}
+      </g>
+      <path d={ridge(seed + 5, 1010, 26, 0.7)} fill="#2c001e" opacity=".35" />
+    </Svg>
+  );
+}
+
+/** Colonnes lumineuses de largeurs inégales, dans la couleur d'accent */
+function Strips({ accent, seed }: { accent: string; seed: number }) {
+  const [h, sat] = hexToHsl(accent), r = rng(seed), k = Math.min(70, sat);
+  const cols: { x: number; w: number; t: number; l: number }[] = [];
+  for (let x = -60; x < 1660;) { const w = [110, 165, 220, 330][Math.floor(r() * 4)]; cols.push({ x, w, t: 120 + r() * 520, l: 18 + r() * 30 }); x += w + 22; }
+  return (
+    <Svg>
+      <defs>
+        <linearGradient id="st-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={hsl(h, k * 0.45, 7)} /><stop offset="1" stopColor={hsl(h + 14, k * 0.6, 15)} /></linearGradient>
+        {cols.map((c, i) => (
+          <linearGradient key={i} id={`st-${i}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={hsl(h + (c.l - 33) * 1.3, k, c.l + 16)} stopOpacity=".92" /><stop offset="1" stopColor={hsl(h - 12, k * 0.8, c.l * 0.5)} stopOpacity=".12" />
+          </linearGradient>
+        ))}
+      </defs>
+      <rect width="1600" height="1000" fill="url(#st-bg)" />
+      {cols.map((c, i) => <rect key={i} x={c.x} y={c.t} width={c.w} height="1100" rx="26" fill={`url(#st-${i})`} />)}
+    </Svg>
+  );
+}
+
 function Neon() {
   const hLines = Array.from({ length: 14 }, (_, i) => 600 + 400 * Math.pow(i / 13, 2.1));
   const vLines = Array.from({ length: 41 }, (_, k) => 800 + (k - 20) * 150);
@@ -644,6 +690,8 @@ export function WallpaperArt({ id, accent, color, seed, animated, sound, volume,
     case "forest": return <Forest seed={seed} />;
     case "ocean": return <Ocean seed={seed} />;
     case "neon": return <Neon />;
+    case "aubergine": return <Aubergine seed={seed} />;
+    case "strips": return <Strips accent={accent} seed={seed} />;
     case "graphite":
       return <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 20% 10%, #3a4146 0%, transparent 55%), linear-gradient(135deg,#2a2f33,#121416 60%,#08090a)" }} />;
     case "midnight":

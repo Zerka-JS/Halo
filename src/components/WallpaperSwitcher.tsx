@@ -96,7 +96,7 @@ export default function WallpaperSwitcher({ groups, currentId, onApply, transiti
   return (
     <div ref={root} role="group" aria-label="Choix du fond d'écran" tabIndex={0} onKeyDown={onKey} onWheel={onWheel}
       onClick={() => root.current?.focus({ preventScroll: true })} /* le clavier (← →) marche tout de suite après un clic */
-      className="mb-6 select-none rounded-2xl border outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+      className="mb-7 select-none rounded-[14px] border outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       style={{ background: "var(--surface-2)", borderColor: "var(--stroke)" }}>
       {/* En-tête : titre · catégories · compteur */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-3.5">

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Dices, Link2, Plus, Upload } from "lucide-react";
 import { call } from "../../lib/tauri";
-import { newId, RESET_GROUPS, resetKeys, updateSettings, useSettings } from "../../lib/settings";
+import { isModified, newId, RESET_GROUPS, resetKeys, updateSettings, useSettings } from "../../lib/settings";
 import { useActive } from "../../lib/active";
 import { ART_WALLPAPERS, cacheCustomImage, fileKind, importImage, importMedia, mediaKindOfId, MEDIA_ACCEPT, probeImage, SOBER_WALLPAPERS, useFileWallpaperExists, WallpaperArt } from "../../lib/wallpapers";
 import { configuredLinks, isHttpUrl, linkId } from "../../lib/wallpaper-links";
@@ -16,6 +16,7 @@ export default function WallpaperPage() {
   const customWallpapers = useSettings((x) => x.customWallpapers);
   const linkWallpapers = useSettings((x) => x.linkWallpapers);
   const s = { accent, customWallpapers, linkWallpapers };
+  const modified = useSettings((x) => isModified(x, ["wallpaper"]));
   const active = useActive();
   const fileInput = useRef<HTMLInputElement>(null);
   const fileExists = useFileWallpaperExists();
@@ -100,7 +101,7 @@ export default function WallpaperPage() {
   };
 
   const common = { accent: s.accent, color: w.color, seed: w.seed };
-  const seeded = ["sakura", "stars", "dusk", "dunes", "forest", "ocean"].includes(w.id);
+  const seeded = ["sakura", "stars", "dusk", "dunes", "forest", "ocean", "aubergine", "strips"].includes(w.id);
   const kind = mediaKindOfId(w.id);
 
   // Catégories du carrousel (comme les onglets du Wallpaper Switcher)
@@ -120,7 +121,7 @@ export default function WallpaperPage() {
   return (
     <>
       <PageHeader title="Fond d'écran" desc="Choisis un fond dans le carrousel, règle l'effet de transition et l'aspect du fond."
-        onReset={() => resetKeys(RESET_GROUPS.wallpaper.keys)} resetLabel="Rétablir le fond" />
+        onReset={() => resetKeys(RESET_GROUPS.wallpaper.keys)} modified={modified} />
 
       <WallpaperSwitcher groups={groups} currentId={w.id} onApply={pick} transition={w.transition} onTransition={(transition) => setWp({ transition })}
         animated={w.animated && active} {...common}
@@ -152,7 +153,7 @@ export default function WallpaperPage() {
       </Section>
 
       <Section title="Réglages du fond">
-        <div className="border-b p-4" style={{ borderColor: "var(--stroke)" }}>
+        <div className="st-block">
           <div className="relative aspect-video w-full max-w-sm overflow-hidden rounded-xl border" style={{ borderColor: "var(--stroke-strong)" }}>
             <WallpaperArt id={w.id} {...common} animated={w.animated && active} volume={w.volume} preview />
             <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${w.dim})`, backdropFilter: w.blur ? `blur(${w.blur}px)` : undefined }} />

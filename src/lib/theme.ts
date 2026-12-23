@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { readableOn } from "./color";
-import { useSettings, type FontChoice, type PerfMode } from "./settings";
+import { schemeVars } from "./schemes";
+import { useSettings, type FontChoice, type PerfMode, type Settings } from "./settings";
 
 export const FONT_STACKS: Record<FontChoice, string> = {
   inter: `"Inter Variable", system-ui, sans-serif`,
+  ubuntu: `"Ubuntu Sans Variable", "Ubuntu", "Segoe UI", system-ui, sans-serif`,
   system: `"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif`,
   serif: `Georgia, "Times New Roman", serif`,
   mono: `"Cascadia Code", "JetBrains Mono", Consolas, "DejaVu Sans Mono", monospace`,
@@ -38,9 +40,26 @@ export function usePerf(): PerfMode {
   return eco ? "economy" : perf;
 }
 
+type ThemeSrc = Pick<Settings, "scheme" | "accent" | "glass" | "blur" | "radius" | "glassFx" | "a11y" | "font">;
+
+/** Toutes les variables CSS d'une allure : posées sur <html> par useApplyTheme, ou sur un aperçu (classe « halo-theme ») */
+export function themeVars(s: ThemeSrc, dark: boolean, perf: PerfMode = "balanced"): Record<string, string> {
+  const solid = s.a11y.solid, eco = perf === "economy"; // économie : flou plafonné et sans saturation (le plus gros coût en GPU)
+  return {
+    ...schemeVars(s.scheme, dark, s.a11y.contrast),
+    "--accent": s.accent, "--accent-fg": readableOn(s.accent),
+    // « Réduire la transparence » : verre quasi opaque et sans flou
+    "--glass-a": String(solid ? 0.94 : s.glass), "--glass-strong-a": String(solid ? 0.98 : Math.min(0.97, s.glass + 0.26)),
+    "--blur": (solid ? 0 : eco ? Math.min(s.blur, 10) : s.blur) + "px", "--glass-sat": (eco || solid ? 100 : s.glassFx.saturate) + "%",
+    "--border-k": String(s.glassFx.border), "--shadow-k": String(s.glassFx.shadow),
+    "--radius": s.radius + "px", "--font": FONT_STACKS[s.font],
+  };
+}
+
 /** Applique thème, accent, transparence, flou, police et accessibilité sur <html> (utilisé par les 5 fenêtres) */
 export function useApplyTheme() {
   const theme = useSettings((s) => s.theme);
+  const scheme = useSettings((s) => s.scheme);
   const accent = useSettings((s) => s.accent);
   const glass = useSettings((s) => s.glass);
   const blur = useSettings((s) => s.blur);
@@ -64,25 +83,13 @@ export function useApplyTheme() {
   useLayoutEffect(() => {
     const r = document.documentElement;
     r.dataset.theme = dark ? "dark" : "light";
-    r.style.setProperty("--accent", accent);
-    r.style.setProperty("--accent-fg", readableOn(accent));
-    // « Réduire la transparence » : verre quasi opaque et sans flou
-    const solid = a11y.solid;
-    r.style.setProperty("--glass-a", String(solid ? 0.94 : glass));
-    r.style.setProperty("--glass-strong-a", String(solid ? 0.98 : Math.min(0.97, glass + 0.26)));
-    // Mode « économie » : flou plafonné et sans saturation (le plus gros coût en GPU)
-    const eco = perf === "economy";
-    r.style.setProperty("--blur", (solid ? 0 : eco ? Math.min(blur, 10) : blur) + "px");
-    r.style.setProperty("--glass-sat", (eco || solid ? 100 : fx.saturate) + "%");
-    r.style.setProperty("--border-k", String(fx.border));
-    r.style.setProperty("--shadow-k", String(fx.shadow));
-    r.style.setProperty("--radius", radius + "px");
+    r.style.colorScheme = dark ? "dark" : "light";
+    for (const [k, v] of Object.entries(themeVars({ scheme, accent, glass, blur, radius, glassFx: fx, a11y, font }, dark, perf))) r.style.setProperty(k, v);
     r.style.setProperty("--speed", String(motion.level === "off" ? 1 : motion.speed));
-    r.style.setProperty("--font", FONT_STACKS[font]);
     r.dataset.motion = motion.level;
     r.dataset.perf = perf;
     r.dataset.contrast = a11y.contrast ? "1" : "0";
-  }, [dark, accent, glass, blur, radius, fx, motion.level, motion.speed, perf, font, a11y]);
+  }, [dark, scheme, accent, glass, blur, radius, fx, motion.level, motion.speed, perf, font, a11y]);
 
   return dark;
 }

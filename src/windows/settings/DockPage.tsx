@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { AppWindow, ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { DEFAULT_PINS, DEFAULTS, newId, RESET_GROUPS, resetKeys, updateSettings, useSettings, type DockSpring, type IndicatorStyle, type PanelBg, type Pin } from "../../lib/settings";
+import { DEFAULT_PINS, DEFAULTS, isModified, newId, RESET_GROUPS, resetKeys, updateSettings, useSettings, type DockMode, type DockPos, type DockSpring, type IndicatorStyle, type PanelBg, type Pin } from "../../lib/settings";
 import { PICKABLE_ICONS, PIN_ICONS } from "../../lib/icons";
 import { useRunningApps } from "../../hooks/useRunningApps";
-import { Btn, PageHeader, Row, Section, Segmented, Slider, TextInput, Toggle } from "../../components/ui";
+import DesktopPreview from "../../components/DesktopPreview";
+import { Btn, PageHeader, Row, Section, Segmented, Slider, SwitchRow, TextInput, Toggle } from "../../components/ui";
 
 function PinGlyph({ p, size = 22 }: { p: Pin; size?: number }) {
   const I = PIN_ICONS[p.iconKey ?? ""] ?? AppWindow;
@@ -19,6 +20,7 @@ function exeFromTarget(t: string): string[] {
 }
 
 export default function DockPage({ active }: { active: boolean }) {
+  const all = useSettings();
   const pins = useSettings((x) => x.pins);
   const d = useSettings((x) => x.dock);
   const searchKey = useSettings((x) => x.shortcuts.search);
@@ -51,13 +53,27 @@ export default function DockPage({ active }: { active: boolean }) {
 
   return (
     <>
-      <PageHeader title="Dock" desc="Astuce : tu peux aussi faire glisser les icônes directement dans le dock pour les réordonner."
-        onReset={() => resetKeys(RESET_GROUPS.dock.keys)} />
+      <PageHeader title="Dock" desc="Une carte flottante ou un panneau collé au bord, comme dans Ubuntu. Les icônes se réordonnent aussi en les glissant dans le dock."
+        onReset={() => resetKeys(RESET_GROUPS.dock.keys)} modified={isModified(all, RESET_GROUPS.dock.keys)} />
+      <div className="st-card mb-7"><DesktopPreview s={{ ...all, dock: { ...d, autohide: false } }} windows={false} h={620} /></div>
 
-      <Section title="Ordre des icônes" desc="De gauche à droite dans le dock. Les applications ouvertes mais non épinglées s'ajoutent ensuite.">
+      <Section title="Place et forme">
+        <SwitchRow label="Afficher le dock" value={d.on} onChange={(v) => setDock({ on: v })} />
+        <Row label="Bord de l'écran" off={!d.on}>
+          <Segmented<DockPos> label="Bord de l'écran" value={d.pos} onChange={(v) => setDock({ pos: v })} options={[{ value: "left", label: "Gauche" }, { value: "bottom", label: "Bas" }, { value: "right", label: "Droite" }]} />
+        </Row>
+        <Row label="Forme" off={!d.on} hint={d.mode === "panel" ? "Panneau : sur toute la longueur du bord, sans marge." : "Flottant : une carte centrée, détachée du bord."}>
+          <Segmented<DockMode> label="Forme du dock" value={d.mode} onChange={(v) => setDock({ mode: v })} options={[{ value: "float", label: "Flottant" }, { value: "panel", label: "Panneau" }]} />
+        </Row>
+        <SwitchRow label="Masquer automatiquement" off={!d.on} hint="Le dock glisse hors de l'écran et revient quand la souris touche son bord. Les fenêtres récupèrent sa place." value={d.autohide} onChange={(v) => setDock({ autohide: v })} />
+        <SwitchRow label="Bouton Afficher les applications" off={!d.on} hint="La grille de points d'Ubuntu : ouvre toutes les applications." value={d.apps} onChange={(v) => setDock({ apps: v })} />
+        <SwitchRow label="Placer ce bouton en premier" off={!d.on || !d.apps} value={d.appsFirst} onChange={(v) => setDock({ appsFirst: v })} />
+      </Section>
+
+      <Section title="Applications épinglées" desc="Dans l'ordre du dock. Les applications ouvertes mais non épinglées s'ajoutent ensuite.">
         {s.pins.length === 0 && <p className="p-4 text-xs mono-dim">Aucune icône épinglée.</p>}
         {s.pins.map((p, i) => (
-          <div key={p.id} className="flex items-center gap-3 border-b px-4 py-2.5 last:border-b-0" style={{ borderColor: "var(--stroke)" }}>
+          <div key={p.id} className="st-block flex items-center gap-3" style={{ paddingBlock: 10 }}>
             <span className="w-5 text-center text-[11px] tabular-nums mono-dim">{i + 1}</span>
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[22%]" style={{ background: "var(--surface-3)" }}><PinGlyph p={p} /></span>
             <div className="min-w-0 flex-1">
@@ -125,26 +141,27 @@ export default function DockPage({ active }: { active: boolean }) {
       </Section>
 
       <Section title="Applications ouvertes" desc="Comment le dock montre ce qui tourne en ce moment.">
-        <Row label="Afficher les applications ouvertes non épinglées" hint="Désactivé : le dock ne montre que tes icônes épinglées (les applications épinglées ouvertes gardent leur indicateur)."><Toggle label="Applications ouvertes non épinglées" value={d.showRunning} onChange={(v) => setDock({ showRunning: v })} /></Row>
+        <Row label="Afficher les applications ouvertes non épinglées"><Toggle label="Applications ouvertes non épinglées" value={d.showRunning} onChange={(v) => setDock({ showRunning: v })} /></Row>
+        <SwitchRow label="Un point par fenêtre" hint="Trois fenêtres ouvertes, trois points (quatre au maximum)." off={!d.indicators} value={d.tiles} onChange={(v) => setDock({ tiles: v })} />
         <Row label="Indicateur sous les applications ouvertes"><Toggle label="Indicateurs" value={d.indicators} onChange={(v) => setDock({ indicators: v })} /></Row>
         <Row label="Style de l'indicateur" off={!d.indicators}>
           <Segmented<IndicatorStyle> label="Style de l'indicateur" value={d.indicator} onChange={(v) => setDock({ indicator: v })} options={[
             { value: "dot", label: "Point" }, { value: "bar", label: "Trait" }, { value: "glow", label: "Halo" }]} />
         </Row>
-        <Row label="Séparateur" hint="Fine ligne entre les applications et les icônes fixes (recherche, réglages, téléchargements, corbeille)."><Toggle label="Séparateur" value={d.separator} onChange={(v) => setDock({ separator: v })} /></Row>
+        <Row label="Séparateur" hint="Fine ligne entre les applications et les icônes fixes."><Toggle label="Séparateur" value={d.separator} onChange={(v) => setDock({ separator: v })} /></Row>
         <Row label="Réorganiser par glisser-déposer" hint="Faire glisser une icône épinglée dans le dock pour la déplacer."><Toggle label="Réorganiser par glisser-déposer" value={d.reorder} onChange={(v) => setDock({ reorder: v })} /></Row>
       </Section>
 
-      <Section title="Forme" desc="Fond, arrondis du dock et de ses icônes.">
+      <Section title="Matière et arrondis">
         <Row label="Fond du dock" hint="Transparent : seules les icônes flottent au-dessus du bureau." stack>
           <Segmented<PanelBg> label="Fond du dock" value={d.bg} onChange={(v) => setDock({ bg: v })} options={[
             { value: "glass", label: "Verre" }, { value: "solid", label: "Opaque" }, { value: "none", label: "Transparent" }]} />
         </Row>
         <Row label="Arrondi des icônes" hint="8 % = presque carré · 50 % = rond."><Slider label="Arrondi des icônes" def={DEFAULTS.dock.iconRadius} value={d.iconRadius} min={8} max={50} onChange={(v) => setDock({ iconRadius: v })} format={(v) => v + " %"} /></Row>
-        <Row label="Arrondi de la barre du dock"><Slider label="Arrondi de la barre du dock" def={DEFAULTS.dock.barRadius} value={d.barRadius} min={6} max={40} onChange={(v) => setDock({ barRadius: v })} format={(v) => v + " px"} /></Row>
+        <Row label="Arrondi du dock" off={d.mode === "panel"}><Slider label="Arrondi de la barre du dock" def={DEFAULTS.dock.barRadius} value={d.barRadius} min={6} max={40} onChange={(v) => setDock({ barRadius: v })} format={(v) => v + " px"} /></Row>
       </Section>
 
-      <Section title="Icônes fixes (à droite)">
+      <Section title="Icônes fixes" desc="Après les applications.">
         <Row label="Recherche (loupe)" hint={"Trouve et lance n'importe quelle application sans la touche Windows. Raccourci : " + (searchKey ? searchKey.replace("Space", "Espace").replace(/\+/g, " + ") : "aucun (Réglages › Raccourcis)") + "."}><Toggle label="Recherche" value={d.search} onChange={(v) => setDock({ search: v })} /></Row>
         <Row label="Réglages de Halo"><Toggle label="Réglages de Halo" value={d.settings} onChange={(v) => setDock({ settings: v })} /></Row>
         <Row label="Téléchargements"><Toggle label="Téléchargements" value={d.downloads} onChange={(v) => setDock({ downloads: v })} /></Row>

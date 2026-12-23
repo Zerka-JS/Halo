@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
-import { DEFAULTS, RESET_GROUPS, resetKeys, updateSettings, useSettings, type AutoEco, type MotionLevel, type PerfMode } from "../../lib/settings";
+import { DEFAULTS, isModified, resetKeys, updateSettings, useSettings, type AutoEco, type MotionLevel, type PerfMode } from "../../lib/settings";
 import { usePerf } from "../../lib/theme";
 import { Btn, PageHeader, Row, Section, Segmented, Slider, Toggle } from "../../components/ui";
 
@@ -43,19 +43,18 @@ function useFpsTest() {
 
 export default function MotionPage() {
   const s = useSettings();
-  const m = s.motion, r = s.refresh;
+  const m = s.motion;
   const [demo, setDemo] = useState(0);
   const fps = useFpsTest();
   const eff = usePerf();
   const setM = (p: Partial<typeof m>) => updateSettings((x) => ({ ...x, motion: { ...x.motion, ...p } }));
-  const setR = (p: Partial<typeof r>) => updateSettings((x) => ({ ...x, refresh: { ...x.refresh, ...p } }));
 
   return (
     <>
-      <PageHeader title="Animations et fluidité" desc="Un seul endroit pour régler la douceur des mouvements, la charge sur ton PC et la fréquence des mises à jour."
-        onReset={() => resetKeys(RESET_GROUPS.motion.keys)} />
+      <PageHeader title="Animations" desc="La douceur des mouvements et la charge sur ton PC."
+        onReset={() => resetKeys(["motion"])} modified={isModified(s, ["motion"])} />
 
-      <Section title="Animations" desc="S'applique à Halo entier : dock, menus, réglages, widgets et fond d'écran.">
+      <Section title="Mouvement" desc="Dock, menus, réglages, widgets, fond d'écran et fenêtres rangées.">
         <Row label="Niveau" hint={LEVEL_HINT[m.level]} stack>
           <Segmented<MotionLevel> label="Niveau d'animation" value={m.level} onChange={(v) => setM({ level: v })} options={[
             { value: "full", label: "Complètes" }, { value: "reduced", label: "Réduites" }, { value: "off", label: "Aucune" }]} />
@@ -87,15 +86,6 @@ export default function MotionPage() {
         </Row>
         <Row label="Mesurer la fluidité" hint={fps.res ? `${fps.res.fps} images/s en moyenne · image la plus lente : ${fps.res.worst} ms. ${fps.res.fps >= 55 ? "Rendu fluide." : fps.res.fps >= 40 ? "Correct : essaie le mode Équilibré ou Économie si le dock saccade." : "Saccades : passe en mode Économie et réduis le flou."}` : "Mesure pendant 2 secondes la cadence d'affichage réelle de cette fenêtre."}>
           <Btn onClick={fps.start} disabled={fps.running}>{fps.running ? "Mesure…" : "Lancer la mesure"}</Btn>
-        </Row>
-      </Section>
-
-      <Section title="Fréquence d'actualisation" desc="Plus c'est rare, moins Halo consomme ; plus c'est fréquent, plus le dock et la barre réagissent vite.">
-        <Row label="Applications ouvertes (dock)" hint="Délai pour voir apparaître ou disparaître une application dans le dock.">
-          <Slider label="Actualisation des applications" def={DEFAULTS.refresh.apps} value={r.apps} min={1} max={15} step={0.5} onChange={(v) => setR({ apps: v })} format={(v) => v + " s"} />
-        </Row>
-        <Row label="Réseau et batterie (barre du haut)">
-          <Slider label="Actualisation réseau et batterie" def={DEFAULTS.refresh.status} value={r.status} min={5} max={120} step={5} onChange={(v) => setR({ status: v })} format={(v) => v + " s"} />
         </Row>
       </Section>
     </>

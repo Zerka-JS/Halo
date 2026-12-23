@@ -1,8 +1,9 @@
 import { Battery, ChevronUp, Hexagon, Power, Search, SlidersHorizontal, Volume2, Wifi } from "lucide-react";
-import { DEFAULTS, RESET_GROUPS, resetKeys, updateSettings, useSettings, type DateStyle, type PanelBg, type Settings, type TopBarCfg } from "../../lib/settings";
+import { DEFAULTS, isModified, RESET_GROUPS, resetKeys, updateSettings, useSettings, type DateStyle, type PanelBg, type Settings, type TopBarCfg, type WsStyle } from "../../lib/settings";
 import { fmtDate, fmtTime, LOCALES, useNow } from "../../lib/clock";
 import { panelStyle } from "../../lib/panel";
 import { useActive } from "../../lib/active";
+import { WallpaperArt } from "../../lib/wallpapers";
 import { PageHeader, Row, Section, Segmented, Select, Slider, Toggle } from "../../components/ui";
 
 type BoolKey = { [K in keyof TopBarCfg]: TopBarCfg[K] extends boolean ? K : never }[keyof TopBarCfg];
@@ -11,16 +12,27 @@ type BoolKey = { [K in keyof TopBarCfg]: TopBarCfg[K] extends boolean ? K : neve
 function BarPreview() {
   const t = useSettings((s) => s.topbar);
   const c = useSettings((s) => s.clock);
+  const wp = useSettings((s) => s.wallpaper);
+  const accent = useSettings((s) => s.accent);
+  const tiling = useSettings((s) => s.tiling.on);
   const active = useActive();
   const now = useNow(c.seconds, active);
   const ico = Math.round(t.size * 1.15);
   const date = c.date ? fmtDate(now, c) : "";
+  const clock = t.clock && <span className="whitespace-nowrap font-medium tabular-nums">{date ? date + " " : ""}{fmtTime(now, c)}</span>;
   return (
-    <div className="relative mb-6 overflow-hidden rounded-2xl border" aria-hidden
-      style={{ borderColor: "var(--stroke-strong)", background: "linear-gradient(120deg,#3b2a5c,#e5484d 55%,#f5b400)" }}>
-      <div className="h-20">
+    <div className="st-card relative mb-7" aria-hidden>
+      <WallpaperArt id={wp.id} accent={accent} color={wp.color} seed={wp.seed} animated={false} preview />
+      <div className="relative h-24">
         <div className="glass flex h-8 w-full items-center justify-between rounded-none border-x-0 border-t-0 px-3" style={{ fontSize: t.size, ...panelStyle(t.bg) }}>
-          <span className="flex items-center gap-2 font-semibold"><Hexagon size={ico} strokeWidth={2.2} />{t.label && "Halo"}</span>
+          <span className="flex items-center" style={{ gap: t.gap }}>
+            {t.menu && <span className="flex items-center gap-2 font-semibold"><Hexagon size={ico} strokeWidth={2.2} />{t.label && "Halo"}</span>}
+            {t.activities && <span className="font-semibold">Activités</span>}
+            {tiling && t.workspaces === "dots" && <span className="flex items-center gap-1.5"><i className="h-2 w-6 rounded-full" style={{ background: "var(--accent)" }} /><i className="h-2 w-2 rounded-full bg-current opacity-50" /><i className="h-2 w-2 rounded-full bg-current opacity-50" /></span>}
+            {tiling && t.workspaces === "numbers" && <span className="flex items-center gap-1 tabular-nums"><b className="rounded-md px-1.5" style={{ background: "var(--accent)", color: "var(--accent-fg)" }}>1</b><span className="px-1 opacity-60">2</span><span className="px-1 opacity-60">3</span></span>}
+            {t.title && <span className="opacity-70">Terminal</span>}
+          </span>
+          {t.clockPos === "center" && <span className="absolute left-1/2 -translate-x-1/2">{clock}</span>}
           <span className="flex items-center" style={{ gap: t.gap }}>
             {t.search && <Search size={ico} />}
             {t.background && <ChevronUp size={ico} />}
@@ -28,7 +40,7 @@ function BarPreview() {
             {t.volume && <Volume2 size={ico} />}
             {t.battery && <span className="flex items-center gap-1 tabular-nums"><Battery size={ico + 2} />{t.batteryPercent && "82%"}</span>}
             {t.control && <SlidersHorizontal size={ico} />}
-            {t.clock && <span className="font-medium tabular-nums">{date ? date + " " : ""}{fmtTime(now, c)}</span>}
+            {t.clockPos === "right" && clock}
             {t.power && <Power size={ico} />}
           </span>
         </div>
@@ -40,6 +52,8 @@ function BarPreview() {
 export default function TopBarPage() {
   const t = useSettings((s) => s.topbar);
   const c = useSettings((s) => s.clock);
+  const tiling = useSettings((s) => s.tiling.on);
+  const modified = useSettings((s) => isModified(s, RESET_GROUPS.topbar.keys));
   const setTb = (p: Partial<TopBarCfg>) => updateSettings((s) => ({ ...s, topbar: { ...s.topbar, ...p } }));
   const setClock = (p: Partial<Settings["clock"]>) => updateSettings((s) => ({ ...s, clock: { ...s.clock, ...p } }));
   const flag = (k: BoolKey, label: string, hint?: string, off?: boolean) => (
@@ -54,8 +68,7 @@ export default function TopBarPage() {
 
   return (
     <>
-      <PageHeader title="Barre du haut" desc="Aspect, éléments affichés, comportement, centre de contrôle, heure et date."
-        onReset={() => resetKeys(RESET_GROUPS.topbar.keys)} />
+      <PageHeader title="Barre du haut" desc="Son aspect, ce qu'elle montre, et le contenu des réglages rapides." onReset={() => resetKeys(RESET_GROUPS.topbar.keys)} modified={modified} />
       <BarPreview />
 
       <Section title="Aspect">
@@ -69,18 +82,30 @@ export default function TopBarPage() {
         <Row label="Espacement des éléments" hint="Distance entre les icônes, à droite de la barre.">
           <Slider label="Espacement des éléments" def={DEFAULTS.topbar.gap} value={t.gap} min={4} max={32} onChange={(v) => setTb({ gap: v })} format={(v) => v + " px"} />
         </Row>
-        {flag("label", "Nom « Halo » dans le menu", "Affiche le mot Halo à côté de l'hexagone, en haut à gauche.")}
       </Section>
 
-      <Section title="Éléments affichés" desc="Choisis ce qui apparaît à droite de la barre. Le menu Halo, à gauche, reste toujours là.">
+      <Section title="À gauche">
+        {flag("activities", "Bouton Activités", "Ouvre la vue d'ensemble, comme dans GNOME.")}
+        <Row label="Espaces de travail" off={!tiling} hint={tiling ? "Un clic change d'espace, la molette aussi." : "Demande le pavage (page Pavage)."}>
+          <Segmented<WsStyle> label="Espaces de travail" value={t.workspaces} onChange={(v) => setTb({ workspaces: v })} options={[{ value: "dots", label: "Points" }, { value: "numbers", label: "Numéros" }, { value: "none", label: "Aucun" }]} />
+        </Row>
+        {flag("title", "Titre de la fenêtre active", "Sous Windows.")}
+        {flag("menu", "Menu Halo", "L'hexagone. Sans lui, le même menu s'ouvre d'un clic droit sur la barre.")}
+        {flag("label", "Mot « Halo » à côté de l'hexagone", undefined, !t.menu)}
+      </Section>
+
+      <Section title="Au centre et à droite">
+        {flag("clock", "Heure et date")}
+        <Row label="Place de l'heure" off={!t.clock}>
+          <Segmented<"center" | "right"> label="Place de l'heure" value={t.clockPos} onChange={(v) => setTb({ clockPos: v })} options={[{ value: "center", label: "Au centre" }, { value: "right", label: "À droite" }]} />
+        </Row>
         {flag("search", "Recherche", "Loupe qui ouvre la recherche d'applications.")}
         {flag("background", "Applications en arrière-plan", "Flèche qui liste les applications actives sans fenêtre (Windows).")}
         {flag("network", "Réseau", "Indique si le PC est connecté à Internet.")}
-        {flag("volume", "Volume", "Icône de son : un clic ouvre le centre de contrôle.")}
+        {flag("volume", "Volume", "Icône de son : un clic ouvre les réglages rapides.")}
         {flag("battery", "Batterie", "Visible seulement sur un portable.")}
         {flag("batteryPercent", "Pourcentage de batterie", "Affiche le niveau à côté de l'icône.", !t.battery)}
-        {flag("control", "Centre de contrôle", "Bouton à curseurs : volume, luminosité, musique, thème…")}
-        {flag("clock", "Heure et date", "Horloge à droite de la barre.")}
+        {flag("control", "Réglages rapides", "Bouton à curseurs : volume, luminosité, musique, thème…")}
         {flag("power", "Alimentation", "Verrouiller, mettre en veille, se déconnecter, arrêter, redémarrer.")}
       </Section>
 
@@ -89,7 +114,7 @@ export default function TopBarPage() {
         {flag("confirmPower", "Confirmer avant d'éteindre", "Arrêter, redémarrer et se déconnecter demandent un second clic.", !t.power)}
       </Section>
 
-      <Section title="Centre de contrôle" desc="Tuiles proposées dans le panneau du centre de contrôle.">
+      <Section title="Réglages rapides" desc="Ce que contient leur panneau.">
         {flag("ccVolume", "Curseur de volume")}
         {flag("ccBrightness", "Curseur de luminosité", "Apparaît seulement si l'écran le permet (portable, écran intégré).")}
         {flag("ccMedia", "Lecteur de musique", "Affiché quand un morceau est en cours de lecture.")}
@@ -99,7 +124,7 @@ export default function TopBarPage() {
         {flag("ccQuit", "Bouton « Quitter Halo »")}
       </Section>
 
-      <Section title="Heure et date" desc="Barre du haut. Les widgets Horloge ont leurs propres options (Widgets).">
+      <Section title="Format de l'heure et de la date" desc="Les widgets Horloge ont leurs propres options.">
         <Row label="Format de l'heure" stack>
           <Segmented<"24" | "12"> label="Format de l'heure" value={c.hour12 ? "12" : "24"} onChange={(v) => setClock({ hour12: v === "12" })} options={[
             { value: "24", label: "24 heures" }, { value: "12", label: "12 heures" }]} />

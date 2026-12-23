@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { call, on, send } from "./tauri";
+import { SCHEME_IDS, type SchemeId } from "./schemes";
 
 // ───────────── Types ─────────────
 export type ThemeMode = "dark" | "light" | "auto";
@@ -13,7 +14,20 @@ export type WidgetType = "clock" | "calendar" | "system" | "sound" | "spotify" |
 /** Fond d'une barre : verre, opaque ou transparent */
 export type PanelBg = "glass" | "solid" | "none";
 export type IndicatorStyle = "dot" | "bar" | "glow";
-export type FontChoice = "inter" | "system" | "serif" | "mono";
+export type FontChoice = "inter" | "ubuntu" | "system" | "serif" | "mono";
+/** Bord de l'écran où se place le dock */
+export type DockPos = "bottom" | "left" | "right";
+/** Carte flottante (Halo) ou panneau collé au bord sur toute la longueur (Ubuntu) */
+export type DockMode = "float" | "panel";
+/** Indicateur des espaces de travail dans la barre du haut */
+export type WsStyle = "none" | "dots" | "numbers";
+export type TileCenter = "never" | "always" | "overflow";
+/** Coins des fenêtres (Windows 11) */
+export type TileCorners = "system" | "round" | "small" | "square";
+/** Touche « Mod » des raccourcis de fenêtres */
+export type ModKey = "win" | "alt" | "ctrlalt";
+/** Appui bref sur la touche Windows seule */
+export type TapAction = "overview" | "apps" | "search" | "start" | "none";
 export type SearchEngine = "google" | "duckduckgo" | "bing" | "brave" | "qwant" | "ecosia" | "startpage" | "custom";
 
 export interface Pin { id: string; label: string; exe: string[]; target: string; iconKey?: string; img?: string }
@@ -41,8 +55,43 @@ export interface WidgetInstance {
   opts: Record<string, unknown>;
 }
 
+/** Que faire des fenêtres d'une application : la ranger, la laisser flotter, ou ne jamais y toucher */
+export interface TileRule {
+  id: string;
+  /** Nom du programme sans « .exe » (vide = tous) */
+  exe: string;
+  /** Morceau du titre de la fenêtre (vide = tous) */
+  title: string;
+  mode: "tile" | "float" | "ignore";
+  /** Largeur à l'ouverture (part de l'écran ; 0 = largeur habituelle) */
+  width: number;
+  /** Espace de travail à l'ouverture (0 = celui qui est affiché) */
+  ws: number;
+}
+
+/** Fenêtres rangées en colonnes défilantes, façon niri */
+export interface TilingCfg {
+  on: boolean;
+  gap: number; peek: number;
+  width: number; presets: number[];
+  center: TileCenter; centerSingle: boolean; verticalWs: boolean;
+  ring: boolean; ringColor: string; corners: TileCorners;
+  anim: boolean; followMouse: boolean; cursor: boolean;
+  rules: TileRule[];
+}
+
+/** Clavier : touche Mod, appui bref sur Windows, molette, combinaisons modifiées et lancements personnels */
+export interface KeysCfg {
+  mod: ModKey; tap: TapAction; wheel: boolean;
+  /** Seulement les actions modifiées par rapport aux combinaisons d'origine (liste vide = désactivée) */
+  binds: Record<string, string[]>;
+  launch: { id: string; keys: string; target: string }[];
+}
+
 /** Barre du haut : éléments affichés, aspect et comportements */
 export interface TopBarCfg {
+  /** Bouton « Activités » (vue d'ensemble), indicateur d'espaces, titre de la fenêtre active, place de l'heure */
+  menu: boolean; activities: boolean; workspaces: WsStyle; title: boolean; clockPos: "right" | "center";
   bg: PanelBg; size: number; gap: number; label: boolean;
   search: boolean; background: boolean; network: boolean; volume: boolean; battery: boolean; batteryPercent: boolean;
   control: boolean; clock: boolean; power: boolean;
@@ -67,6 +116,8 @@ export interface Settings {
   v: 1;
   rev: number;
   theme: ThemeMode;
+  /** Palette des surfaces (Halo, Yaru, Nord…) */
+  scheme: SchemeId;
   accent: string;
   glass: number;      // opacité du verre 0.15 – 0.9
   blur: number;       // flou du verre en px
@@ -97,14 +148,29 @@ export interface Settings {
     search: boolean; settings: boolean; downloads: boolean; trash: boolean;
     gap: number; range: number; spring: DockSpring; bounce: boolean; tipDelay: number; iconRadius: number; barRadius: number;
     showRunning: boolean; separator: boolean; indicator: IndicatorStyle; bg: PanelBg; dlCount: number; reorder: boolean;
+    on: boolean; pos: DockPos; mode: DockMode; autohide: boolean; apps: boolean; appsFirst: boolean; tiles: boolean;
   };
+  tiling: TilingCfg;
+  keys: KeysCfg;
+  /** Vue d'ensemble et grille d'applications */
+  overview: { hotCorner: boolean; thumbs: boolean; dim: number };
   search: SearchCfg;
   shortcuts: ShortcutsCfg;
   /** Bureau : réglages communs à tous les widgets */
   desktop: { widgets: boolean; allScreens: boolean; snap: number; opacity: number; menu: boolean };
   pins: Pin[];
   widgets: WidgetInstance[];
+  /** Mes ambiances enregistrées */
+  profiles: Profile[];
+  /** Dernière présentation des nouveautés vue */
+  seen: number;
 }
+
+/** Tout ce qui fait l'allure et le comportement du bureau (ni les épingles, ni les fonds importés, ni les raccourcis d'ouverture) */
+export const LOOK_KEYS = ["theme", "scheme", "accent", "glass", "blur", "radius", "glassFx", "font", "clock", "motion", "wallpaper", "topbar", "dock",
+  "desktop", "widgets", "tiling", "keys", "overview"] as const satisfies readonly (keyof Settings)[];
+export type Look = Partial<Pick<Settings, (typeof LOOK_KEYS)[number]>>;
+export interface Profile { id: string; name: string; at: number; data: Look }
 
 // ───────────── Valeurs par défaut ─────────────
 export const DEFAULT_PINS: Pin[] = [
@@ -116,7 +182,7 @@ export const DEFAULT_PINS: Pin[] = [
   { id: "settings", label: "Réglages Windows", exe: ["systemsettings"], target: "ms-settings:", iconKey: "settings" },
 ];
 
-export const ACCENTS = ["#e5484d", "#f76b15", "#f5b400", "#30a46c", "#1db954", "#12a594", "#0091ff", "#6e56cf", "#d6409f", "#8d8d8d"];
+export const ACCENTS = ["#e5484d", "#e95420", "#f76b15", "#f5b400", "#30a46c", "#1db954", "#12a594", "#0091ff", "#6e56cf", "#d6409f", "#8d8d8d"];
 
 export const SEARCH_ENGINES: Record<Exclude<SearchEngine, "custom">, { name: string; url: string }> = {
   google: { name: "Google", url: "https://www.google.com/search?q=" },
@@ -155,6 +221,7 @@ export const DEFAULTS: Settings = {
   v: 1,
   rev: 0,
   theme: "dark",
+  scheme: "halo",
   accent: "#e5484d",
   glass: 0.52,
   blur: 28,
@@ -173,6 +240,7 @@ export const DEFAULTS: Settings = {
   customWallpapers: [],
   linkWallpapers: [],
   topbar: {
+    menu: true, activities: false, workspaces: "dots", title: false, clockPos: "right",
     bg: "glass", size: 13, gap: 14, label: true,
     search: true, background: true, network: true, volume: true, battery: true, batteryPercent: true, control: true, clock: true, power: true,
     wheelVolume: true, confirmPower: true,
@@ -180,12 +248,21 @@ export const DEFAULTS: Settings = {
   },
   dock: { size: 52, magnify: true, zoom: 1.6, labels: true, indicators: true, search: true, settings: true, downloads: true, trash: true,
           gap: 10, range: 150, spring: "normal", bounce: true, tipDelay: 0, iconRadius: 22, barRadius: 26,
-          showRunning: true, separator: true, indicator: "dot", bg: "glass", dlCount: 12, reorder: true },
+          showRunning: true, separator: true, indicator: "dot", bg: "glass", dlCount: 12, reorder: true,
+          on: true, pos: "bottom", mode: "float", autohide: false, apps: false, appsFirst: false, tiles: true },
+  tiling: {
+    on: false, gap: 12, peek: 0, width: 0.5, presets: [1 / 3, 0.5, 2 / 3], center: "never", centerSingle: false, verticalWs: true,
+    ring: true, ringColor: "", corners: "system", anim: true, followMouse: false, cursor: false, rules: [],
+  },
+  keys: { mod: "win", tap: "search", wheel: true, binds: {}, launch: [] },
+  overview: { hotCorner: false, thumbs: true, dim: 0.45 },
   search: { engine: "google", custom: "", web: true, urls: true, halo: true, calc: true, system: true, recents: 8, max: 10, remember: true },
-  shortcuts: { search: "Alt+Space", settings: "", widgets: "", nextWallpaper: "", prevWallpaper: "", theme: "", mute: "@auto" },
+  shortcuts: { search: "Alt+Space", settings: "", widgets: "", nextWallpaper: "", prevWallpaper: "", theme: "", mute: "" },
   desktop: { widgets: true, allScreens: false, snap: 0, opacity: 1, menu: true },
   pins: DEFAULT_PINS,
   widgets: DEFAULT_WIDGETS,
+  profiles: [],
+  seen: 0,
 };
 
 // ───────────── Normalisation (anciennes versions, champs manquants) ─────────────
@@ -229,11 +306,57 @@ function normWidget(raw: unknown): WidgetInstance | null {
   };
 }
 
+const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+/** Combinaison de fenêtres (« Mod+Shift+Left ») */
+const combo = (v: unknown): v is string => typeof v === "string" && /^([A-Za-z]+\+)*[A-Za-z0-9]+$/.test(v) && v.length < 40;
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").slice(0, max) : "");
+
+function normTiling(r: Record<string, unknown>): TilingCfg {
+  const d = DEFAULTS.tiling;
+  const presets = Array.isArray(r.presets) ? [...new Set(r.presets.filter((v): v is number => typeof v === "number" && v >= 0.1 && v <= 1))].sort((a, b) => a - b).slice(0, 8) : [];
+  return {
+    ...bools(r, d),
+    gap: num(r.gap, d.gap, 0, 64), peek: num(r.peek, d.peek, 0, 160), width: num(r.width, d.width, 0.1, 1),
+    presets: presets.length ? presets : d.presets,
+    center: oneOf(r.center, ["never", "always", "overflow"] as const, d.center),
+    ringColor: hex(r.ringColor, ""), corners: oneOf(r.corners, ["system", "round", "small", "square"] as const, d.corners),
+    rules: (Array.isArray(r.rules) ? r.rules : []).map(obj).filter((x) => text(x.exe, 80) || text(x.title, 120)).slice(0, 100).map((x) => ({
+      id: str(x.id, newId("r")), exe: text(x.exe, 80), title: text(x.title, 120),
+      mode: oneOf(x.mode, ["tile", "float", "ignore"] as const, "float"),
+      width: num(x.width, 0, 0, 1), ws: Math.round(num(x.ws, 0, 0, 9)),
+    })),
+  } as TilingCfg;
+}
+
+function normKeys(r: Record<string, unknown>): KeysCfg {
+  const d = DEFAULTS.keys;
+  const binds: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(obj(r.binds))) if (/^[a-z0-9-]{1,40}$/.test(k) && Array.isArray(v)) binds[k] = v.filter(combo).slice(0, 4);
+  return {
+    mod: oneOf(r.mod, ["win", "alt", "ctrlalt"] as const, d.mod),
+    tap: oneOf(r.tap, ["overview", "apps", "search", "start", "none"] as const, d.tap),
+    wheel: bool(r.wheel, d.wheel), binds,
+    launch: (Array.isArray(r.launch) ? r.launch : []).map(obj).slice(0, 40)
+      .map((x) => ({ id: str(x.id, newId("k")), keys: combo(x.keys) ? x.keys : "", target: text(x.target, 500) })),
+  };
+}
+
+function normProfiles(v: unknown): Profile[] {
+  if (!Array.isArray(v)) return [];
+  return v.map(obj).filter((p) => p.data && typeof p.data === "object").slice(0, 12)
+    .map((p) => ({ id: str(p.id, newId("a")), name: text(p.name, 60) || "Sans nom", at: num(p.at, 0, 0, Number.MAX_SAFE_INTEGER), data: pickLook(normalize({ ...(p.data as object), profiles: [], pins: [] })) }));
+}
+
+/** Allure seule d'un jeu de réglages (pour l'enregistrer comme ambiance) */
+export function pickLook(s: Settings): Look {
+  return Object.fromEntries(LOOK_KEYS.map((k) => [k, s[k]])) as Look;
+}
+
 export function normalize(raw: unknown): Settings {
   const r = obj(raw), d = DEFAULTS;
   const dock = obj(r.dock), wp = obj(r.wallpaper), clock = obj(r.clock);
   const fx = obj(r.glassFx), mo = obj(r.motion), rf = obj(r.refresh);
-  const tb = obj(r.topbar), se = obj(r.search), sc = obj(r.shortcuts), de = obj(r.desktop), ac = obj(r.a11y), au = obj(r.audio);
+  const tb = obj(r.topbar), se = obj(r.search), sc = obj(r.shortcuts), de = obj(r.desktop), ac = obj(r.a11y), au = obj(r.audio), ov = obj(r.overview);
   const pins = Array.isArray(r.pins) ? (r.pins as Pin[]).filter((p) => p && typeof p.id === "string") : legacyPins() ?? d.pins;
   const widgets = Array.isArray(r.widgets)
     ? r.widgets.map(normWidget).filter((w): w is WidgetInstance => !!w)
@@ -242,11 +365,12 @@ export function normalize(raw: unknown): Settings {
     v: 1,
     rev: num(r.rev, 0, 0, Number.MAX_SAFE_INTEGER),
     theme: r.theme === "light" || r.theme === "auto" ? r.theme : "dark",
-    accent: str(r.accent, d.accent),
+    scheme: oneOf(r.scheme, SCHEME_IDS, d.scheme),
+    accent: hex(r.accent, d.accent),
     glass: num(r.glass, d.glass, 0.1, 0.95),
     blur: num(r.blur, d.blur, 0, 60),
     radius: num(r.radius, d.radius, 4, 36),
-    font: oneOf(r.font, ["inter", "system", "serif", "mono"] as const, d.font),
+    font: oneOf(r.font, ["inter", "ubuntu", "system", "serif", "mono"] as const, d.font),
     a11y: { contrast: bool(ac.contrast, false), solid: bool(ac.solid, false) },
     audio: { device: typeof au.device === "string" ? au.device.replace(/[\u0000-\u001f|]/g, "").trim().slice(0, 120) : d.audio.device },
     clock: {
@@ -287,6 +411,8 @@ export function normalize(raw: unknown): Settings {
       ...bools(tb, d.topbar),
       bg: oneOf(tb.bg, ["glass", "solid", "none"] as const, d.topbar.bg),
       size: num(tb.size, d.topbar.size, 11, 16), gap: num(tb.gap, d.topbar.gap, 4, 32),
+      workspaces: oneOf(tb.workspaces, ["none", "dots", "numbers"] as const, d.topbar.workspaces),
+      clockPos: oneOf(tb.clockPos, ["right", "center"] as const, d.topbar.clockPos),
     } as TopBarCfg,
     dock: {
       size: num(dock.size, d.dock.size, 32, 80), magnify: bool(dock.magnify, true), zoom: num(dock.zoom, d.dock.zoom, 1, 2.2),
@@ -300,7 +426,12 @@ export function normalize(raw: unknown): Settings {
       indicator: oneOf(dock.indicator, ["dot", "bar", "glow"] as const, d.dock.indicator),
       bg: oneOf(dock.bg, ["glass", "solid", "none"] as const, d.dock.bg),
       dlCount: Math.round(num(dock.dlCount, d.dock.dlCount, 3, 12)), reorder: bool(dock.reorder, d.dock.reorder),
+      on: bool(dock.on, d.dock.on), pos: oneOf(dock.pos, ["bottom", "left", "right"] as const, d.dock.pos), mode: oneOf(dock.mode, ["float", "panel"] as const, d.dock.mode),
+      autohide: bool(dock.autohide, d.dock.autohide), apps: bool(dock.apps, d.dock.apps), appsFirst: bool(dock.appsFirst, d.dock.appsFirst), tiles: bool(dock.tiles, d.dock.tiles),
     },
+    tiling: normTiling(obj(r.tiling)),
+    keys: normKeys(obj(r.keys)),
+    overview: { hotCorner: bool(ov.hotCorner, d.overview.hotCorner), thumbs: bool(ov.thumbs, d.overview.thumbs), dim: num(ov.dim, d.overview.dim, 0, 0.9) },
     search: {
       ...bools(se, d.search),
       engine: oneOf(se.engine, ["google", "duckduckgo", "bing", "brave", "qwant", "ecosia", "startpage", "custom"] as const, d.search.engine),
@@ -318,6 +449,8 @@ export function normalize(raw: unknown): Settings {
       opacity: num(de.opacity, d.desktop.opacity, 0.2, 1),
     },
     pins, widgets,
+    profiles: normProfiles(r.profiles),
+    seen: num(r.seen, 0, 0, 9999),
   };
 }
 
@@ -367,11 +500,57 @@ function schedule() {
 }
 
 export function updateSettings(fn: (s: Settings) => Settings) {
-  const next = fn(state);
+  const prev = state, next = fn(state);
   state = { ...next, rev: Math.max(Date.now(), state.rev + 1) };
+  remember(prev, state);
   notify();
   schedule();
 }
+
+// ───────────── Annuler / rétablir (fenêtre Réglages) ─────────────
+type Part = Record<string, unknown>;
+interface Step { before: Part; after: Part; at: number }
+const undoStack: Step[] = [], redoStack: Step[] = [];
+let recording = false, replaying = false;
+let historySnap = { undo: 0, redo: 0 };
+const histSubs = new Set<() => void>();
+const histChanged = () => { historySnap = { undo: undoStack.length, redo: redoStack.length }; histSubs.forEach((f) => f()); };
+
+/** Active l'historique dans cette fenêtre (les autres fenêtres n'en ont pas besoin) */
+export function enableHistory() { recording = true; }
+
+function remember(prev: Settings, next: Settings) {
+  if (!recording || replaying) return;
+  const before: Part = {}, after: Part = {};
+  for (const k of Object.keys(next) as (keyof Settings)[]) if (k !== "rev" && prev[k] !== next[k]) { before[k] = prev[k]; after[k] = next[k]; }
+  const keys = Object.keys(after);
+  if (!keys.length) return;
+  const last = undoStack[undoStack.length - 1], now = Date.now();
+  // Un curseur qu'on fait glisser ne compte que pour une étape
+  if (last && !redoStack.length && now - last.at < 700 && keys.length === Object.keys(last.after).length && keys.every((k) => k in last.after)) {
+    Object.assign(last.after, after); last.at = now;
+    return;
+  }
+  undoStack.push({ before, after, at: now });
+  if (undoStack.length > 60) undoStack.shift();
+  redoStack.length = 0;
+  histChanged();
+}
+
+function replay(from: Step[], to: Step[], side: "before" | "after"): boolean {
+  const s = from.pop();
+  if (!s) return false;
+  s.at = 0; // la prochaine modification forme une nouvelle étape
+  to.push(s);
+  replaying = true;
+  try { updateSettings((x) => ({ ...x, ...(s[side] as Partial<Settings>) })); } finally { replaying = false; }
+  histChanged();
+  return true;
+}
+export const undo = () => replay(undoStack, redoStack, "before");
+export const redo = () => replay(redoStack, undoStack, "after");
+/** Nombre d'étapes qu'on peut annuler / rétablir */
+export const useHistory = () => useSyncExternalStore((cb) => { histSubs.add(cb); return () => { histSubs.delete(cb); }; }, () => historySnap);
 
 export function updateWidget(id: string, fn: (w: WidgetInstance) => WidgetInstance) {
   updateSettings((s) => ({ ...s, widgets: s.widgets.map((w) => (w.id === id ? fn(w) : w)) }));
@@ -423,9 +602,9 @@ export function freshDefaults(): Settings {
   return { ...normalize({}), pins: DEFAULT_PINS, widgets: DEFAULT_WIDGETS };
 }
 
-/** Tout rétablir : les fonds d'écran que tu as importés ou ajoutés par lien restent dans ta liste */
+/** Tout rétablir : les fonds d'écran que tu as importés ou ajoutés par lien, et tes ambiances, restent dans ta liste */
 export function resetSettings() {
-  updateSettings((s) => ({ ...freshDefaults(), customWallpapers: s.customWallpapers, linkWallpapers: s.linkWallpapers }));
+  updateSettings((s) => ({ ...freshDefaults(), customWallpapers: s.customWallpapers, linkWallpapers: s.linkWallpapers, profiles: s.profiles, seen: s.seen }));
 }
 
 /** Rétablit seulement certaines parties des réglages (le reste est conservé) */
@@ -438,16 +617,36 @@ export function resetKeys(keys: (keyof Settings)[]) {
   });
 }
 
-/** Catégories rétablissables séparément (bouton en haut de chaque page, et Réglages › Système) */
+/** Vrai si l'une de ces parties diffère des valeurs d'origine */
+export function isModified(s: Settings, keys: (keyof Settings)[]): boolean {
+  const d = pristine();
+  return keys.some((k) => s[k] !== d[k] && JSON.stringify(s[k]) !== JSON.stringify(d[k]));
+}
+let pristineCache: Settings | null = null;
+const pristine = () => (pristineCache ??= freshDefaults());
+
+/** Applique une allure complète (ambiance fournie ou enregistrée) ; tout ce qui n'y figure pas est conservé */
+export function applyLook(look: Look) {
+  updateSettings((s) => ({ ...s, ...look }));
+}
+export function saveProfile(name: string): string {
+  const id = newId("a");
+  updateSettings((s) => ({ ...s, profiles: [...s.profiles.slice(-11), { id, name: name.trim().slice(0, 60) || "Mon ambiance", at: Date.now(), data: pickLook(s) }] }));
+  return id;
+}
+
+/** Catégories rétablissables séparément (bouton en haut de chaque page, et Réglages › Sauvegarde) */
 export const RESET_GROUPS: Record<string, { label: string; keys: (keyof Settings)[] }> = {
   wallpaper: { label: "Fond d'écran", keys: ["wallpaper"] },
-  appearance: { label: "Apparence", keys: ["theme", "accent", "glass", "blur", "radius", "glassFx", "font", "a11y"] },
+  appearance: { label: "Apparence", keys: ["theme", "scheme", "accent", "glass", "blur", "radius", "glassFx", "font", "a11y"] },
   topbar: { label: "Barre du haut", keys: ["topbar", "clock"] },
   dock: { label: "Dock", keys: ["dock"] },
   widgets: { label: "Widgets", keys: ["widgets", "desktop"] },
   search: { label: "Recherche", keys: ["search"] },
-  shortcuts: { label: "Raccourcis", keys: ["shortcuts"] },
-  motion: { label: "Animations", keys: ["motion", "refresh"] },
+  tiling: { label: "Fenêtres et espaces de travail", keys: ["tiling", "overview"] },
+  shortcuts: { label: "Raccourcis", keys: ["shortcuts", "keys"] },
+  motion: { label: "Animations", keys: ["motion"] },
+  system: { label: "Système et son", keys: ["hideTaskbar", "autoHideFullscreen", "autoHideMaximized", "refresh", "audio"] },
 };
 
 // ───────────── Sauvegarde / restauration ─────────────

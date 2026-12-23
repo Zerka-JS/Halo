@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/ubuntu-sans";
 
-/* ── Thème sombre (par défaut) ── */
+/* Couleurs avant que useApplyTheme ne pose celles de la palette choisie (src/lib/schemes.ts) */
 :root, :root[data-theme="dark"] {
   --ink: #0e0f10;
   --glass-rgb: 58 64 68;
@@ -18,7 +19,6 @@
   --shadow-hl: 0.06;
   color-scheme: dark;
 }
-/* ── Thème clair ── */
 :root[data-theme="light"] {
   --ink: #ffffff;
   --glass-rgb: 255 255 255;
@@ -35,12 +35,6 @@
   --shadow-hl: 0.7;
   color-scheme: light;
 }
-/* ── Contraste renforcé (Réglages › Apparence › Accessibilité) ── */
-:root[data-contrast="1"][data-theme] {
-  --stroke-a: 0.38;
-  --stroke-strong-a: 0.62;
-  --text-dim: color-mix(in srgb, var(--text) 90%, transparent);
-}
 /* Valeurs réglables depuis le panneau Réglages (écrites en ligne sur <html> par useApplyTheme) */
 :root {
   --accent: #e5484d;
@@ -54,6 +48,9 @@
   --shadow-k: 1;
   --speed: 1;
   --tip-delay: 0ms;
+}
+/* Couleurs déduites des précédentes ; « halo-theme » les recalcule dans un aperçu qui a son propre thème */
+:root, .halo-theme {
   --stroke: rgb(var(--stroke-rgb) / calc(var(--stroke-a) * var(--border-k)));
   --stroke-strong: rgb(var(--stroke-rgb) / calc(var(--stroke-strong-a) * var(--border-k)));
   --shadow: 0 10px 40px rgb(0 0 0 / calc(var(--shadow-a) * var(--shadow-k))), 0 1px 0 rgb(255 255 255 / var(--shadow-hl)) inset;
@@ -100,7 +97,7 @@ img, canvas, svg { -webkit-user-drag: none; user-select: none; }
 
 /* ── Curseurs ── */
 .halo-range {
-  -webkit-appearance: none; appearance: none; height: 4px; border-radius: 99px; outline: none; cursor: pointer;
+  -webkit-appearance: none; appearance: none; height: 5px; border-radius: 99px; outline: none; cursor: pointer;
   background: linear-gradient(to right, var(--accent) var(--p, 50%), var(--stroke-strong) var(--p, 50%));
 }
 .halo-range::-webkit-slider-thumb {
@@ -182,8 +179,54 @@ img, canvas, svg { -webkit-user-drag: none; user-select: none; }
 .dock-tip { opacity: 0; transition: opacity calc(.12s / var(--speed)) ease-out; }
 .group:hover .dock-tip { opacity: 1; transition-delay: var(--tip-delay); }
 
+/* ── Fenêtre Réglages ── */
+.st-sec { margin-bottom: 28px; }
+.st-card { overflow: hidden; border-radius: 14px; border: 1px solid var(--stroke); background: var(--surface-2); }
+.st-row { display: flex; gap: 10px 20px; min-height: 54px; padding: 11px 16px; position: relative; transition: opacity .2s; }
+.st-row + .st-row::before, .st-row + .st-block::before, .st-block + .st-row::before, .st-block + .st-block::before {
+  content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: var(--stroke);
+}
+.st-block { position: relative; padding: 14px 16px; }
+.st-row:has(.st-row-ctl > [role="switch"]) > .st-row-label { cursor: pointer; }
+.st-row:has(.st-row-ctl > [role="switch"]):hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.halo-switch-knob { box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
+.st-select {
+  appearance: none; max-width: 100%; padding: 7px 32px 7px 12px; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 500; text-overflow: ellipsis;
+  color: var(--text); background: var(--surface-3); border: 1px solid transparent; outline: none; cursor: pointer;
+}
+.st-select:hover, .st-input:hover { border-color: var(--stroke-strong); }
+.st-select option { background: var(--surface-2); color: var(--text); }
+.st-input { max-width: 100%; padding: 7px 11px; border-radius: 9px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface-3); border: 1px solid transparent; outline: none; }
+.st-input::placeholder { color: var(--text-dim); }
+.st-input:focus { border-color: var(--accent); }
+.st-ghost { color: var(--text-dim); }
+.st-ghost:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
+.st-kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 6px;
+  font: 600 11px/1 var(--font, sans-serif); color: var(--text); background: var(--surface-3); border: 1px solid var(--stroke-strong); border-bottom-width: 2px;
+}
+.st-choice { position: relative; display: flex; flex-direction: column; overflow: hidden; text-align: left; border-radius: 14px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--stroke); }
+.st-choice > .st-choice-art { overflow: hidden; border-radius: 14px 14px 0 0; }
+.st-choice::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px var(--stroke); transition: box-shadow .15s; }
+.st-choice:hover::after { box-shadow: inset 0 0 0 1px var(--stroke-strong); }
+.st-choice[aria-checked="true"]::after { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Barre latérale */
+.st-nav { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; height: 36px; padding: 0 10px; margin-bottom: 2px; border-radius: 10px; font-size: 13.5px; font-weight: 500; text-align: left; transition: background-color .12s; }
+.st-nav:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.st-nav[aria-current="page"] { background: color-mix(in srgb, var(--text) 11%, transparent); font-weight: 600; }
+.st-nav-ico { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; border-radius: 7px; color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 1px 2px rgb(0 0 0 / .25); }
+.st-side { width: 226px; background: color-mix(in srgb, var(--text) 3.5%, var(--surface)); }
+.st-page { width: 100%; max-width: 780px; margin: 0 auto; }
+.st-two { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+@media (max-width: 860px) {
+  .st-side { width: 62px; }
+  .st-side .st-wide { display: none; }
+  .st-nav { justify-content: center; padding: 0; }
+}
+
 /* ── Réglages : sections hors écran non calculées (pages longues plus fluides) ── */
-.halo-sec { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.halo-sec { content-visibility: auto; contain-intrinsic-size: auto 260px; padding: 3px; margin-inline: -3px; }
 /* Réglage retrouvé via la recherche : clignotement discret */
 @keyframes halo-flash { 0%, 100% { background-color: transparent; } 25%, 60% { background-color: color-mix(in srgb, var(--accent) 24%, transparent); } }
 .halo-flash { animation: halo-flash 1.7s ease-out; }

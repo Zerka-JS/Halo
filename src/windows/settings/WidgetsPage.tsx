@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, LayoutGrid, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { call, send } from "../../lib/tauri";
 import { useAudioDevices } from "../../lib/sys";
-import { DEFAULT_WIDGETS, DEFAULTS, newId, RESET_GROUPS, resetKeys, updateSettings, updateWidget, useSettings, type Settings, type WidgetInstance } from "../../lib/settings";
+import { DEFAULT_WIDGETS, DEFAULTS, isModified, newId, RESET_GROUPS, resetKeys, updateSettings, updateWidget, useSettings, type Settings, type WidgetInstance } from "../../lib/settings";
 import { makeWidget, resolveOpts, WIDGET_ORDER, WIDGETS, type OptionDef } from "../../components/widgets/registry";
 import { Btn, PageHeader, Row, Section, Select, Slider, TextInput, Toggle } from "../../components/ui";
 
@@ -40,6 +40,7 @@ export default function WidgetsPage({ focusId }: { focusId: string | null }) {
   const widgets = useSettings((x) => x.widgets);
   const dsk = useSettings((x) => x.desktop);
   const s = { widgets };
+  const modified = useSettings((x) => isModified(x, RESET_GROUPS.widgets.keys));
   const setDsk = (p: Partial<Settings["desktop"]>) => updateSettings((x) => ({ ...x, desktop: { ...x.desktop, ...p } }));
   const [open, setOpen] = useState<string | null>(focusId);
   useEffect(() => { if (focusId) setOpen(focusId); }, [focusId]);
@@ -59,7 +60,7 @@ export default function WidgetsPage({ focusId }: { focusId: string | null }) {
 
   return (
     <>
-      <PageHeader title="Widgets" desc="Ce qui se pose sur le bureau : horloge, calendrier, musique, notes…" onReset={() => resetKeys(RESET_GROUPS.widgets.keys)} resetLabel="Rétablir les widgets" />
+      <PageHeader title="Widgets" desc="Ce qui se pose sur le bureau : horloge, calendrier, musique, notes…" onReset={() => resetKeys(RESET_GROUPS.widgets.keys)} modified={modified} />
 
       <Section title="Bureau" desc="Réglages communs à tous les widgets.">
         <Row label="Afficher les widgets" hint="Désactivé : le bureau n'affiche que le fond d'écran (les widgets sont conservés)."><Toggle label="Afficher les widgets" value={dsk.widgets} onChange={(v) => setDsk({ widgets: v })} /></Row>
@@ -96,14 +97,14 @@ export default function WidgetsPage({ focusId }: { focusId: string | null }) {
         {s.widgets.map((w) => {
           const m = WIDGETS[w.type], I = m.icon, isOpen = open === w.id;
           return (
-            <div key={w.id} className="border-b last:border-b-0" style={{ borderColor: "var(--stroke)" }}>
+            <div key={w.id} className="st-block" style={{ padding: 0 }}>
               <div className="flex items-center gap-3 px-4 py-2.5">
                 <button type="button" onClick={() => setOpen(isOpen ? null : w.id)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                   {isOpen ? <ChevronDown size={15} className="mono-dim" /> : <ChevronRight size={15} className="mono-dim" />}
                   <I size={17} /><span className="truncate text-[13px] font-medium" style={{ opacity: w.visible ? 1 : 0.5 }}>{m.name}</span>
                 </button>
                 <button type="button" aria-label={w.visible ? "Masquer" : "Afficher"} title={w.visible ? "Masquer" : "Afficher"} onClick={() => updateWidget(w.id, (x) => ({ ...x, visible: !x.visible }))}
-                  className="rounded-lg p-2 transition-colors hover:bg-white/10">{w.visible ? <Eye size={16} /> : <EyeOff size={16} />}</button>
+                  className="st-ghost rounded-lg p-2 transition-colors">{w.visible ? <Eye size={16} /> : <EyeOff size={16} />}</button>
                 <Btn label={`Supprimer ${m.name}`} variant="danger" onClick={() => remove(w.id)}><Trash2 size={14} /></Btn>
               </div>
               {isOpen && (
