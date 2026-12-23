@@ -1611,17 +1611,19 @@ fn hide_overview(app: AppHandle) { hide_overview_win(&app); }
 #[derive(serde::Deserialize)]
 #[cfg_attr(not(windows), allow(dead_code))]
 struct Thumb { id: isize, x: i32, y: i32, w: i32, h: i32, /** Partie de la fenêtre à montrer (gauche, haut, droite, bas ; de 0 à 1) */ crop: Option<[f64; 4]> }
-/// Images en direct des fenêtres, dessinées par Windows dans la vue d'ensemble (pixels physiques, relatifs à sa fenêtre)
+/// Images en direct des fenêtres, dessinées par Windows dans la vue d'ensemble (pixels physiques, relatifs à sa fenêtre).
+/// Faux : la fenêtre n'est pas encore affichée, il faut redemander.
 #[tauri::command]
-fn overview_thumbs(app: AppHandle, items: Vec<Thumb>) {
+fn overview_thumbs(app: AppHandle, items: Vec<Thumb>) -> bool {
     #[cfg(windows)]
     if let Some(w) = app.get_webview_window("overview") {
-        if !w.is_visible().unwrap_or(false) { return; }
+        if !w.is_visible().unwrap_or(false) { return false; }
         let v: Vec<(isize, wm::layout::Rect, [f64; 4])> = items.iter().filter(|t| t.w > 1 && t.h > 1).map(|t| (t.id, wm::layout::Rect::new(t.x, t.y, t.w, t.h), t.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]))).collect();
         if let Ok(h) = w.hwnd() { wm::win::thumbs(h.0 as isize, &v); }
     }
     #[cfg(not(windows))]
     { let _ = (app, items); }
+    true
 }
 
 /// Actions qui concernent Halo et non les fenêtres rangées. Renvoie faux si ce n'en est pas une.

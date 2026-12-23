@@ -35,8 +35,9 @@ export function useThumbs(root: RefObject<HTMLElement>, on: boolean, sig: string
         }
       });
       const s = JSON.stringify(items);
-      if (s !== last && !busy) { last = s; busy = true; call("overview_thumbs", { items }).then(() => { busy = false; }); }
-      if (performance.now() < until || s !== last) raf = requestAnimationFrame(step);
+      if (s !== last && !busy) { last = s; busy = true; call<boolean>("overview_thumbs", { items }).then((ok) => { busy = false; if (ok === false) last = ""; }); }
+      const now = performance.now();
+      if (now < until || (s !== last && now < until + 1500)) raf = requestAnimationFrame(step);
     };
     step();
     return () => cancelAnimationFrame(raf);

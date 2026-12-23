@@ -1,5 +1,12 @@
 # Halo
 
+Un autre bureau pour Windows (et Linux) : barre du haut, dock, widgets, recherche, et des fenêtres qui se rangent toutes seules
+en **colonnes défilantes** avec des **espaces de travail**, comme sous Ubuntu avec niri.
+
+**Pour l'obtenir en un clic** : **Réglages › Accueil › Ambiances › « Ubuntu + niri »**. Six ambiances sont fournies (Ubuntu + niri, niri épuré,
+Ubuntu classique, GNOME clair, Catppuccin, Halo d'origine) ; tu peux enregistrer les tiennes. Changer d'ambiance ne touche ni à tes icônes épinglées, ni à tes widgets.
+Sur une installation existante, rien ne change tant que tu ne l'as pas choisi : le pavage est désactivé par défaut.
+
 ## Lancer (Linux)
 Prérequis Tauri 2 (Debian/Ubuntu) :
 `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev playerctl x11-utils`
@@ -28,17 +35,52 @@ Le job `linux` produit de la même façon le `.deb` et l'AppImage.
 
 ## Mode "shell"
 Au démarrage, Halo masque la barre des tâches Windows et réserve l'espace de la barre du haut et du dock.
-**La touche Windows est désactivée tant que Halo tourne** (Windows seule et tous les raccourcis Win+…) : elle ferait réapparaître le menu
-Démarrer et la barre des tâches par-dessus Halo. Elle revient d'elle-même dès qu'on quitte Halo (menu **Halo > Quitter Halo**).
+**La touche Windows commande Halo** : un appui bref ouvre la recherche ou la vue d'ensemble (au choix, dans **Réglages › Espaces et vue**), et Win + une touche
+pilote les fenêtres (voir plus bas). Tu peux préférer Alt ou Ctrl + Alt comme touche de commande (**Réglages › Raccourcis**). Elle retrouve son rôle habituel dès qu'on quitte Halo.
+Les combinaisons **Win + L** (verrouiller) et **Ctrl + Alt + Suppr** appartiennent à Windows et marchent toujours.
 **Ctrl + Échap** (qui ouvre aussi le menu Démarrer) est bloqué lui aussi ; Ctrl + Maj + Échap (gestionnaire des tâches) reste disponible.
-Utilise la loupe (Alt + Espace) à la place, voir plus bas. (Windows uniquement.)
+(Windows uniquement.)
 La barre des tâches Windows est recachée automatiquement (vérification chaque seconde) si Windows la réaffiche.
 Quitter proprement : menu **Halo > Quitter Halo** (la barre Windows revient toute seule).
-Si la barre reste cachée après un arrêt brutal : double-clic sur `restaurer-windows.bat`.
+Si la barre reste cachée, ou si des fenêtres ont disparu après un arrêt brutal : double-clic sur `restaurer-windows.bat` (ou relance simplement Halo, qui les retrouve au démarrage).
 Ce mode se désactive aussi dans **Réglages > Système**.
 
+## Pavage : des colonnes qui défilent (Réglages › Pavage)
+Chaque fenêtre ouverte devient une colonne, à droite de la précédente. Quand l'écran est plein, la bande **défile** au lieu de rétrécir les fenêtres.
+Les espaces de travail sont empilés **verticalement** et se créent tout seuls : il y en a toujours un vide en bas.
+- **Touches d'origine de niri**, avec Win (« Mod »). Toutes se changent dans **Réglages › Raccourcis**, qui signale les doublons :
+
+| Touches | Effet |
+| --- | --- |
+| `Win + ← →` | colonne voisine |
+| `Win + ↑ ↓` | fenêtre au-dessus / au-dessous, puis espace voisin |
+| `Win + Ctrl + flèches` | déplacer la fenêtre ou la colonne |
+| `Win + 1…9`, `Win + Page ↑ ↓` | aller à un espace (avec Ctrl : y envoyer la colonne) |
+| `Win + R` | largeur suivante (⅓, ½, ⅔ ou les tiennes) |
+| `Win + F`, `Win + Maj + F` | pleine largeur, plein écran |
+| `Win + ,` puis `Win + .` | empiler la fenêtre de droite, la ressortir |
+| `Win + W`, `Win + V` | colonne en onglets, fenêtre flottante |
+| `Win + Q` | fermer la fenêtre |
+| `Win + O` ou `Win + Tab` | vue d'ensemble |
+| `Win + A`, `Win + D`, `Win + T` | applications, recherche, terminal |
+| `Win + F1` | **aide-mémoire** de toutes les combinaisons |
+
+- **À la souris** : `Win + molette` change d'espace, `Win + Maj + molette` change de colonne. Attrape une fenêtre par sa barre de titre pour la poser ailleurs ; tire son bord pour changer sa largeur.
+- **Contour coloré** autour de la fenêtre active, espacement, coins, centrage, glissement animé, focus qui suit la souris : tout se règle.
+- **Règles d'applications** (**Réglages › Règles d'applications**) : laisser flotter ou ignorer un programme, lui donner une largeur ou un espace à l'ouverture. Aussi au clic droit dans le dock.
+- Les boîtes de dialogue, petites fenêtres fixes et jeux en plein écran ne sont pas rangés. Suspendre le pavage (`Win + Maj + Espace`, ou les réglages rapides) rend à chaque fenêtre sa place d'avant.
+- **Limite de Windows** : une application lancée **en administrateur** ne peut être déplacée que si Halo l'est aussi. Halo la laisse où elle est.
+- Sous Linux, le pavage est laissé au gestionnaire de fenêtres (niri, GNOME, KDE…).
+
+## Vue d'ensemble (bouton « Activités », `Win + O`, coin en haut à gauche)
+- **Espaces** : tous les espaces de travail et leurs fenêtres, avec leur **image en direct**. Flèches ou molette pour se déplacer, Entrée ou clic pour y aller,
+  **glisser-déposer** pour changer une fenêtre de colonne ou d'espace, clic du milieu ou × pour la fermer. Sans pavage : toutes les fenêtres côte à côte.
+- **Applications** : la grille de tout ce qui est installé, les plus utilisées en premier.
+- **Raccourcis** : l'aide-mémoire, avec tes propres combinaisons.
+- **Tape directement** pour chercher une application, une fenêtre ouverte ou sur le web. Échap pour fermer.
+
 ## Plusieurs écrans
-Halo affiche la barre du haut, le dock et le fond d'écran sur **chaque écran** (créés automatiquement au démarrage,
+Chaque écran a ses propres espaces de travail. Halo affiche la barre du haut, le dock et le fond d'écran sur **chaque écran** (créés automatiquement au démarrage,
 et à chaud quand tu branches / débranches un écran ou changes sa résolution). Les widgets restent sur l'écran principal.
 Chaque fenêtre est replacée au pixel près sur son écran (Halo mesure la zone réellement affichée par Windows et corrige l'écart) privée de tout cadre Windows (barre de titre, bordures : les barres « Halo Barre » et « Halo Dock » ne peuvent plus apparaître, un garde-fou impose le style « fenêtre nue » (WS_POPUP, sans titre ni bordure), une zone non cliente de 0 pixel, bloque le dessin de la barre de titre par Windows, et un veilleur le revérifie toutes les 250 ms), puis **découpée** à la taille exacte de son écran : plus rien ne peut dépasser sur l'écran voisin. Les fonds d'écran sont revérifiés toutes les 3 s.
 Sous Windows, le mode « shell » (barre des tâches masquée) s'applique aux deux écrans ; la zone de travail réservée
@@ -109,22 +151,27 @@ Mise à jour 100 % interface : aucune recompilation Rust nécessaire, un simple 
 
 ## Panneau Réglages
 Ouvrir : menu **Halo** (barre du haut) > Réglages, clic droit sur le bureau, ou l'icône réglages à droite du dock.
-**Recherche** : `Ctrl + K` (ou le champ en haut à gauche) cherche dans tous les réglages, par nom ou par description ; Entrée ouvre la page et met le réglage en surbrillance. `Ctrl + Page ↑ / ↓` change de page. Chaque page a son bouton **Rétablir cette page**.
+**Recherche** : `Ctrl + K` (ou le champ en haut à gauche) cherche dans tous les réglages, par nom ou par description ; Entrée ouvre la page et met le réglage en surbrillance. `Ctrl + Page ↑ / ↓` change de page.
 
 - **Fond d'écran** : choix en **carrousel 3D** (← → pour parcourir, ↑ ↓ pour changer de catégorie, Entrée ou clic sur la carte centrale pour appliquer) : **Ma collection** (tes liens d'images, tes fichiers importés), 9 fonds sobres et une section « Illustrations ».
   Effets de transition (Cercle, Balayage, Points, Fondu, Aucune), assombrissement, flou, animations, variantes.
   - **Vidéo (MP4, WebM) et son (MP3, M4A, OGG, WAV) en fond** : « Importer un fichier » (plusieurs à la fois). Les fichiers sont copiés dans `%APPDATA%\dev.halo.desktop\wallpapers\` ; la croix au survol de la vignette les supprime.
     La vidéo est lue en boucle (muette par défaut) ; le MP3 tourne en boucle avec un visualiseur. Le son n'est joué que par l'écran principal.
   - **Ajouter un fond par lien** : colle l'adresse d'une image dans « Ajouter par lien », ou remplis `src/lib/wallpaper-links.ts`.
-- **Apparence** : thème, couleur d'accent, **police** (Inter, Windows, serif, monospace), **styles prêts à l'emploi** (Verre, Cristal, Doux, Mat, Plat), opacité, flou, arrondi, saturation / contour / ombre du verre, **accessibilité** (contraste renforcé, transparence réduite).
-- **Barre du haut** : aperçu en direct ; fond (verre / opaque / transparent), taille du texte, espacement ; éléments affichés un par un (recherche, réseau, volume, batterie et pourcentage, centre de contrôle, heure, alimentation) ;
-  molette sur le volume, confirmation avant d'éteindre ; tuiles du centre de contrôle ; heure et date (12 / 24 h, secondes, style, **langue**).
-- **Dock** : icônes (↑ ↓ ou glisser-déposer), applications ouvertes non épinglées, **style de l'indicateur** (point / trait / halo), séparateur, fond, nombre de fichiers dans Téléchargements, loupe, espacement, arrondis.
+- **Accueil** : les **ambiances** (tout l'habillage en un clic, avec aperçu), les interrupteurs les plus utiles et les bons réflexes.
+- **Apparence** : thème, **palettes** (Yaru, Adwaita, Nord, Catppuccin, Tokyo Night, Gruvbox…), couleur d'accent, **police**, matières prêtes à l'emploi, opacité, flou, arrondi, saturation / contour / ombre du verre, **accessibilité** (contraste renforcé, transparence réduite).
+- **Barre du haut** : aperçu en direct ; bouton Activités, indicateur d'espaces (points ou numéros), titre de la fenêtre active, heure au centre ou à droite (un clic ouvre le **calendrier**) ; fond, taille, espacement ; éléments affichés un par un ; tuiles des réglages rapides ; heure et date (12 / 24 h, secondes, style, langue).
+- **Dock** : **en bas, à gauche ou à droite**, **flottant ou en panneau** sur toute la longueur du bord, masquage automatique, bouton Applications ; un point par fenêtre ouverte ; icônes à réordonner, loupe, espacement, arrondis.
+  Clic : aller à la fenêtre (puis passer à la suivante). Clic du milieu : nouvelle fenêtre. Molette : passer d'une fenêtre à l'autre. Clic droit : liste des fenêtres.
 - **Widgets** : afficher / masquer tous les widgets, widgets sur tous les écrans, **grille magnétique**, opacité globale, menu du clic droit ; options de chaque widget, **dupliquer**.
+- **Pavage**, **Espaces et vue**, **Règles d'applications** : voir plus haut.
+- **Raccourcis** : touche de commande, toutes les combinaisons de fenêtres, lancements personnels (`Win + B` → ton navigateur, par exemple), et les raccourcis **globaux** de Halo (recherche, réglages, fond d'écran suivant, thème, muet…). Clique sur un champ puis tape la combinaison ; la page signale les doublons et les combinaisons déjà prises.
 - **Recherche** : moteur web (Google, Bing, DuckDuckGo, Qwant, Ecosia, Brave, Startpage, ou adresse personnalisée avec `%s`), liens, raccourcis Halo, **calculatrice** (`12*3,5`, `(2+3)^2`, `sqrt(81)`, `20%`), **commandes système** (verrouiller, veille, redémarrer, arrêter, thème ; confirmation par un second Entrée), nombre de résultats, historique.
-- **Raccourcis** : raccourcis **globaux** (marchent partout dans Windows) pour la recherche (Alt + Espace par défaut), les réglages, l'édition des widgets, le fond d'écran suivant / précédent, le thème clair / sombre et le mode muet. Clique sur un champ puis tape la combinaison ; la page signale les doublons et les combinaisons déjà prises.
-- **Animations** : niveau, vitesse, performances (Qualité / Équilibré / Économie), **économie automatique sur batterie**, **mesure de fluidité**, fréquence d'actualisation.
-- **Système** : barre Windows, plein écran, lancement au démarrage, **sauvegarde** (exporter en fichier ou presse-papiers, importer), réinitialisation **par catégorie**, dossier de configuration, diagnostic.
+- **Animations** : niveau, vitesse, performances (Qualité / Équilibré / Économie), **économie automatique sur batterie**, **mesure de fluidité**.
+- **Son** : volume, sortie pilotée, molette sur l'icône.
+- **Système** : barre Windows, plein écran, lancement au démarrage, fréquence d'actualisation.
+- **Sauvegarde** : exporter (fichier ou presse-papiers), importer, dossier de configuration, réinitialisation **par catégorie**.
+- **À propos** : version, état de Halo, diagnostic.
 
 **Fluidité (v15)** : chaque fenêtre ne se redessine plus que pour les réglages qu'elle utilise ; les changements de curseur ne diffusent plus les icônes encodées entre fenêtres ; le flou inutile des fenêtres transparentes (barre, dock, recherche) est retiré ; les aperçus et animations de la fenêtre Réglages se mettent en pause quand elle est masquée.
 Mise à jour 100 % interface : aucune recompilation Rust, un simple `npm run tauri dev` suffit après avoir fermé Halo. Les anciens `settings.json` restent compatibles.
@@ -132,9 +179,10 @@ Mise à jour 100 % interface : aucune recompilation Rust, un simple `npm run tau
 Les réglages sont enregistrés dans `%APPDATA%\dev.halo.desktop\settings.json` (images importées dans `wallpapers\`).
 
 ## Recherche d'applications (la loupe)
-Pour lancer une application sans la touche Windows (qui refait apparaître la barre des tâches) :
-- clique sur la **loupe** dans la barre du haut ou dans le dock, ou tape **Alt + Espace** (modifiable dans Réglages › Raccourcis) ;
+Pour lancer une application :
+- appuie brièvement sur la **touche Windows** (réglage d'origine), clique sur la **loupe**, ou tape **Alt + Espace** (modifiable dans Réglages › Raccourcis) ;
 - tape quelques lettres (accents ignorés, « vsc » trouve Visual Studio Code), **↑ ↓** pour choisir, **Entrée** pour lancer, **Échap** pour fermer ;
+- les **fenêtres déjà ouvertes** sont proposées aussi : Entrée y va directement ;
 - même liste que le menu Démarrer (applications classiques et du Store) ; tape un lien pour l'ouvrir, ou n'importe quoi d'autre pour le chercher sur le web
   (moteur modifiable dans Réglages › Recherche) ;
 - chaque résultat affiche la **vraie icône** de l'application (Win32 et Store). Elles sont extraites une seule fois en tâche de fond
@@ -180,7 +228,7 @@ Windows voit de Spotify, et écrit le tout dans `halo-diagnostic.txt`.
 
 ## Elgato Wave Link (indicateur de volume)
 Avec Wave Link, la sortie par défaut de Windows est une carte virtuelle (« Wave Link Stream » / « System ») : son volume Windows ne change pas le vrai son.
-Dans **Réglages › Système › Son et Spotify**, un message dit en clair ce que Halo voit (« Wave Link détecté… », sortie pilotée, ou la cause si le démon audio n'a pas pu charger la nouveauté). Le réglage **Sortie du volume** est sur « Automatique » par défaut ; tu peux aussi choisir :
+Dans **Réglages › Son**, un message dit en clair ce que Halo voit (« Wave Link détecté… », sortie pilotée, ou la cause si le démon audio n'a pas pu charger la nouveauté). Le réglage **Sortie du volume** est sur « Automatique » par défaut ; tu peux aussi choisir :
 - **Automatique** : si Wave Link est la sortie par défaut, Halo suit la première vraie sortie (casque, enceintes) ;
 - ou directement **ta vraie sortie** dans la liste (c'est le choix le plus fiable si tu as plusieurs sorties).
 L'icône de volume, son curseur, la molette et le bouton muet pilotent alors cette sortie. Le niveau animé continue d'écouter toutes les sorties, Wave Link compris.
@@ -190,4 +238,4 @@ Cette mise à jour touche le démon audio et un peu de Rust : ferme Halo puis re
 
 ## Son, volume, luminosité
 Un petit processus PowerShell résident (`src-tauri/src/sys.ps1`) lit le niveau audio, le volume et les contrôles média.
-Le curseur Volume du centre de contrôle règle le vrai volume Windows ; la luminosité fonctionne sur les écrans de portable.
+Le curseur Volume du panneau des réglages rapides règle le vrai volume Windows ; la luminosité fonctionne sur les écrans de portable.

@@ -96,7 +96,7 @@ export interface TopBarCfg {
   search: boolean; background: boolean; network: boolean; volume: boolean; battery: boolean; batteryPercent: boolean;
   control: boolean; clock: boolean; power: boolean;
   wheelVolume: boolean; confirmPower: boolean;
-  /** Tuiles du centre de contrôle */
+  /** Tuiles des réglages rapides */
   ccVolume: boolean; ccBrightness: boolean; ccMedia: boolean; ccTheme: boolean; ccTiling: boolean; ccTaskbar: boolean; ccSettings: boolean; ccQuit: boolean;
 }
 
