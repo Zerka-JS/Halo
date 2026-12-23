@@ -344,6 +344,7 @@ impl Layout {
     }
     pub fn contains(&self, id: Id) -> bool { self.locate(id).is_some() }
     pub fn is_floating(&self, id: Id) -> bool { self.locate(id).map(|(o, w)| self.outs[o].spaces[w].floating.contains(&id)).unwrap_or(false) }
+    #[cfg(test)]
     pub fn ids(&self) -> Vec<Id> {
         self.outs.iter().flat_map(|o| &o.spaces).flat_map(|w| w.cols.iter().flat_map(|c| c.tiles.iter().map(|t| t.id)).chain(w.floating.iter().copied())).collect()
     }

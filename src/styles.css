@@ -251,6 +251,8 @@ img, canvas, svg { -webkit-user-drag: none; user-select: none; }
     border-radius calc(.5s / var(--speed)) cubic-bezier(.34, 1.2, .64, 1);
 }
 .isl[data-open="1"] { width: var(--isl-cw); height: var(--isl-h, 134px); border-radius: 30px; cursor: default; }
+/* Champ de recherche : tout le panneau est fait pour lui, un cadre de plus n'apprend rien */
+input.bare:focus-visible { outline: none; }
 .isl:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 [data-motion="reduced"] .isl { transition-timing-function: ease-out; }
 
@@ -323,3 +325,62 @@ img, canvas, svg { -webkit-user-drag: none; user-select: none; }
 
 /* L'île ouverte passe devant les autres widgets qu'elle recouvre */
 .halo-wframe:has(.isl[data-open="1"]) { z-index: 15 !important; }
+
+/* ── Barre du haut : espaces de travail ── */
+.tb-dot { height: 20px; padding: 0 3px; display: flex; align-items: center; border-radius: 99px; }
+.tb-dot i { display: block; width: 7px; height: 7px; border-radius: 99px; background: currentColor; opacity: .62; transition: width calc(.22s / var(--speed)) cubic-bezier(.2, .8, .2, 1), opacity .15s, background .15s; }
+.tb-dot[data-empty] i { opacity: .26; }
+.tb-dot:hover i { opacity: 1; }
+.tb-dot[data-on] i { width: 24px; background: var(--accent); opacity: 1; }
+.tb-num { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; font-size: .88em; font-weight: 600; font-variant-numeric: tabular-nums; opacity: .8; transition: background .15s, opacity .15s; }
+.tb-num:hover { background: rgb(128 128 128 / .25); opacity: 1; }
+.tb-num[data-empty] { opacity: .4; }
+.tb-num[data-on] { background: var(--accent); color: var(--accent-fg); opacity: 1; }
+
+/* ── Dock en panneau : icônes sans pastille, fond au survol et pour l'application active ── */
+.dock-flat { background: transparent; transition: background .15s; }
+.dock-flat:hover { background: rgb(var(--stroke-rgb) / .12); }
+.dock-flat.is-on { background: rgb(var(--stroke-rgb) / .2); }
+
+/* ── Vue d'ensemble ── */
+.ov { color: #fff; --stroke-rgb: 255 255 255; --text: #fff; --text-dim: rgb(255 255 255 / .62); }
+@keyframes ov-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+.ov-in { animation: ov-in calc(.2s / var(--speed)) cubic-bezier(.2, .8, .2, 1); }
+.ov-tab { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 99px; font-size: 13px; font-weight: 600; opacity: .72; transition: background .15s, opacity .15s; }
+.ov-tab:hover { background: rgb(255 255 255 / .12); opacity: 1; }
+.ov-tab[data-on] { background: rgb(255 255 255 / .18); opacity: 1; }
+.ov-search { display: flex; align-items: center; gap: 9px; width: min(400px, 36vw); height: 38px; padding: 0 14px; border-radius: 99px; background: rgb(255 255 255 / .14); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); transition: background .15s, box-shadow .15s; }
+.ov-search:focus-within { background: rgb(255 255 255 / .18); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 80%, white); }
+.ov-search input:focus-visible { outline: none; }
+.ov-chip { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px; border-radius: 99px; font-size: 12.5px; font-weight: 500; background: rgb(28 28 30 / .72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); transition: background .15s; }
+.ov-chip:hover, .ov-chip[data-on] { background: var(--accent); color: var(--accent-fg); }
+.ov-space { position: absolute; top: 0; border-radius: 14px; box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 18px 50px rgb(0 0 0 / .45); transition: transform calc(.3s / var(--speed)) cubic-bezier(.2, .8, .2, 1); }
+.ov-paper { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.ov-space:not([data-on]) .ov-paper { filter: brightness(.72); }
+.ov-space[data-on] { box-shadow: 0 0 0 2px rgb(255 255 255 / .34), 0 18px 60px rgb(0 0 0 / .5); }
+.ov-space[data-drop] { box-shadow: 0 0 0 3px var(--accent), 0 18px 60px rgb(0 0 0 / .5); }
+.ov-num { position: absolute; right: calc(100% + 12px); top: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; min-width: 32px; padding: 8px 9px; border-radius: 10px; font-size: 17px; font-weight: 700; line-height: 1; background: rgb(20 20 22 / .5); opacity: .62; font-variant-numeric: tabular-nums; }
+.ov-num small { margin-top: 5px; font-size: 11px; font-weight: 500; }
+.ov-space[data-on] .ov-num { opacity: 1; }
+.ov-win { position: absolute; display: flex; flex-direction: column; overflow: hidden; border-radius: 9px 9px 4px 4px; background: rgb(32 33 36); box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 8px 26px rgb(0 0 0 / .4); touch-action: none;
+  transition: left calc(.26s / var(--speed)) cubic-bezier(.2, .8, .2, 1), top calc(.26s / var(--speed)) cubic-bezier(.2, .8, .2, 1), width .2s, height .2s, box-shadow .12s; }
+.ov-win[data-on] { box-shadow: 0 0 0 3px var(--accent), 0 10px 34px rgb(0 0 0 / .5); }
+.ov-win[data-moving] { transition: none; opacity: .92; cursor: grabbing; }
+.ov-head { display: flex; flex: none; align-items: center; gap: 7px; padding: 0 5px 0 8px; font-size: 11.5px; font-weight: 500; background: rgb(46 48 52); }
+.ov-close { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 99px; background: rgb(255 255 255 / .14); opacity: 0; transition: opacity .12s, background .12s; }
+.ov-win:hover .ov-close, .ov-win[data-on] .ov-close, .ov-close:focus-visible { opacity: 1; }
+.ov-close:hover { background: #e5484d; }
+.ov-body { display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center; overflow: hidden; }
+.ov-mark { position: absolute; top: 5%; bottom: 5%; width: 4px; margin-left: -2px; border-radius: 9px; background: var(--accent); z-index: 30; }
+.ov-title { margin: 20px 4px 10px; font-size: 13px; font-weight: 600; opacity: .7; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.ov-app { display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 124px; padding: 14px 8px 10px; border-radius: 18px; text-align: center; font-size: 12.5px; line-height: 1.25; transition: background .12s; }
+.ov-app span { overflow-wrap: anywhere; }
+.ov-app:hover, .ov-app[data-on] { background: rgb(255 255 255 / .14); }
+.ov-app:active { background: rgb(255 255 255 / .22); }
+.ov-keys { columns: 3 330px; column-gap: 34px; }
+.ov-keys section { break-inside: avoid; margin-bottom: 24px; }
+.ov-keys h2 { margin-bottom: 7px; font-size: 14px; font-weight: 700; }
+.ov-keys section > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 32px; padding: 3px 0; border-top: 1px solid rgb(255 255 255 / .09); font-size: 12.5px; }
+.ov-keys section > div > span:first-child { color: rgb(255 255 255 / .82); overflow-wrap: anywhere; }
+.ov .st-kbd { background: rgb(255 255 255 / .13); border-color: rgb(255 255 255 / .18); color: #fff; box-shadow: none; }

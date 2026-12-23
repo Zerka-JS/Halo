@@ -84,11 +84,11 @@ export default function ShortcutsPage() {
         <SwitchRow label="Molette avec Mod" off={!on} hint="Mod + molette change d'espace ; avec Maj en plus, de colonne." value={k.wheel} onChange={(v) => setKeys((x) => ({ ...x, wheel: v }))} />
       </Section>
 
-      {!on && <Notice>Les raccourcis de fenêtres se réveillent quand le pavage est actif (page Pavage).</Notice>}
+      {!on && <Notice>Les raccourcis en gris se réveillent quand le pavage est actif (page Pavage).</Notice>}
 
       {WM_GROUPS.map((g) => (
         <Section key={g.id} title={g.title}>
-          {g.actions.map((a) => <ActionRow key={a.id} a={a} k={k} dup={clash} off={!on} />)}
+          {g.actions.map((a) => <ActionRow key={a.id} a={a} k={k} dup={clash} off={!on && g.id !== "apps" && a.id !== "toggle"} />)}
         </Section>
       ))}
 
@@ -96,7 +96,7 @@ export default function ShortcutsPage() {
         action={<Btn onClick={() => setKeys((x) => ({ ...x, launch: [...x.launch, { id: newId("k"), keys: "", target: "" }] }))}><Plus size={13} />Ajouter</Btn>}>
         {k.launch.length === 0 && <p className="px-4 py-5 text-[12.5px] mono-dim">Rien pour l'instant. Exemple : Win + B pour ouvrir ton navigateur.</p>}
         {k.launch.map((l) => (
-          <div key={l.id} className="st-block flex items-center gap-2.5" style={{ opacity: on ? 1 : 0.5 }}>
+          <div key={l.id} className="st-block flex items-center gap-2.5">
             <Recorder mod={k.mod} label="Choisir la combinaison" onCombo={(c) => setKeys((x) => ({ ...x, launch: x.launch.map((y) => (y.id === l.id ? { ...y, keys: c } : y)) }))}>
               {l.keys ? <KeyCombo accel={l.keys} mod={k.mod} /> : "Choisir les touches"}
             </Recorder>

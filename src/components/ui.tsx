@@ -248,7 +248,7 @@ export function KeyCombo({ accel, mod = "win" }: { accel: string; mod?: ModKey }
   if (!accel) return <span className="text-xs mono-dim">Désactivé</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      {accel.split("+").flatMap((k) => (k === "Mod" ? MOD_LABEL[mod].split("+") : [k])).map((k, i) => <Kbd key={i}>{keys[k] ?? KEY_LABEL[k] ?? k}</Kbd>)}
+      {accel.split("+").flatMap((k) => (k === "Mod" ? MOD_LABEL[mod].split("+") : [mod === "ctrlalt" && k === "Ctrl" ? "Win" : k])).map((k, i) => <Kbd key={i}>{keys[k] ?? KEY_LABEL[k] ?? k}</Kbd>)}
     </span>
   );
 }

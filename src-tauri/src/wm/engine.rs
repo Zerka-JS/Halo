@@ -250,6 +250,8 @@ pub struct Engine<O: Os> {
     expect: Option<(Id, u64)>,
     /// Focus déjà redemandé une fois (une application lente peut tarder à le prendre)
     retried: bool,
+    /// Vue d'ensemble ouverte : on déplace les fenêtres sans leur donner le focus
+    held: bool,
     /// Dernière fermeture de la fenêtre active : Windows réveille alors parfois une fenêtre d'un autre espace
     lost_at: Option<u64>,
     last_ring: Option<Ring>,
@@ -272,7 +274,7 @@ fn near(a: i32, b: i32) -> bool { (a - b).abs() <= 2 }
 impl<O: Os> Engine<O> {
     pub fn new(os: O) -> Engine<O> {
         Engine { os, l: Layout::new(Config::default()), cfg: Cfg::default(), reserve: Reserve::default(), now: 0, wins: HashMap::new(), mins: Vec::new(), denied: HashMap::new(),
-            drag: None, anim: None, check_at: None, expect: None, retried: false, lost_at: None, last_ring: None, last_focus: None, hover: ((0, 0), 0) }
+            drag: None, anim: None, check_at: None, expect: None, retried: false, held: false, lost_at: None, last_ring: None, last_focus: None, hover: ((0, 0), 0) }
     }
 
     pub fn on(&self) -> bool { self.cfg.on }
@@ -533,7 +535,14 @@ impl<O: Os> Engine<O> {
     }
 
     /// Donne le focus du système à la fenêtre active de la disposition
+    /// Pendant que la vue d'ensemble est ouverte, aucune fenêtre ne prend le focus ; à sa fermeture, la fenêtre choisie le reçoit
+    pub fn hold(&mut self, on: bool) {
+        if self.held == on { return; }
+        self.held = on;
+        if !on && self.cfg.on { self.focus_layout(); }
+    }
     fn focus_layout(&mut self) {
+        if self.held { self.order_floats(); return; }
         match self.l.focused() {
             Some(id) => {
                 if self.os.foreground() != id { self.expect = Some((id, self.now + ECHO)); self.retried = false; self.os.focus(id); }
@@ -1086,6 +1095,18 @@ mod tests {
         e.os.fg = 1; e.event(Ev::Foreground);
         settle(&mut e);
         assert_eq!(e.l.focused(), Some(1));
+    }
+
+    #[test]
+    fn the_overview_keeps_the_focus_until_it_closes() {
+        let mut e = boot(&[1, 2, 3]);
+        e.os.fg = 0;
+        e.hold(true);
+        e.action("send:3:0:1"); settle(&mut e);
+        e.action("close:2"); settle(&mut e);
+        assert_eq!(e.os.fg, 0, "aucune fenêtre n'a pris le focus");
+        e.hold(false); settle(&mut e);
+        assert_eq!(e.os.fg, e.l.focused().unwrap());
     }
 
     #[test]

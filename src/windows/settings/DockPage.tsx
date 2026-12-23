@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AppWindow, ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { DEFAULT_PINS, DEFAULTS, isModified, newId, RESET_GROUPS, resetKeys, updateSettings, useSettings, type DockMode, type DockPos, type DockSpring, type IndicatorStyle, type PanelBg, type Pin } from "../../lib/settings";
 import { PICKABLE_ICONS, PIN_ICONS } from "../../lib/icons";
-import { useRunningApps } from "../../hooks/useRunningApps";
+import { useExeIcons, useRunningApps } from "../../hooks/useRunningApps";
 import DesktopPreview from "../../components/DesktopPreview";
 import { Btn, PageHeader, Row, Section, Segmented, Slider, SwitchRow, TextInput, Toggle } from "../../components/ui";
 
@@ -25,7 +25,8 @@ export default function DockPage({ active }: { active: boolean }) {
   const d = useSettings((x) => x.dock);
   const searchKey = useSettings((x) => x.shortcuts.search);
   const s = { pins };
-  const { apps, icons } = useRunningApps(active ? 2500 : 60_000);
+  const apps = useRunningApps(active ? 2500 : 60_000);
+  const icons = useExeIcons(apps.map((a) => a.path));
   const [name, setName] = useState(""), [target, setTarget] = useState(""), [iconKey, setIconKey] = useState("app");
 
   const setDock = (p: Partial<typeof d>) => updateSettings((x) => ({ ...x, dock: { ...x.dock, ...p } }));

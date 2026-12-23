@@ -35,6 +35,8 @@ pub enum Msg {
     Config(Box<Cfg>),
     Reserve(Reserve),
     Record(bool),
+    /// Vue d'ensemble ouverte : le moteur ne lui prend pas le focus
+    Hold(bool),
     /// Tout remettre en place et prévenir quand c'est fait
     Stop(Sender<()>),
 }
@@ -51,6 +53,7 @@ static EPOCH: OnceLock<std::time::Instant> = OnceLock::new();
 fn now_ms() -> u64 { EPOCH.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 10_000 }
 
 pub fn set_reserve(r: Reserve) { post(Msg::Reserve(r)); }
+pub fn hold(on: bool) { post(Msg::Hold(on)); }
 
 /// Rend toutes les fenêtres à leur place d'origine (fermeture de Halo, extinction du PC)
 pub fn stop() {

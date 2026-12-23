@@ -1,21 +1,25 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, LayoutGrid, Minus, Move, Palette, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Check, Grip, Layers, LayoutGrid, Minus, Move, Palette, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { call, on } from "../lib/tauri";
 import { updateSettings, updateWidget, useSettings, type WidgetInstance } from "../lib/settings";
 import { Wallpaper, wallpaperTone } from "../lib/wallpapers";
+import { dockMetrics } from "../lib/dock";
 import { resolveOpts, WIDGETS } from "../components/widgets/registry";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 
 interface Size { w: number; h: number }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-function place(w: WidgetInstance, W: number, H: number, sz: Size) {
-  const left = w.ax === "l" ? w.x : w.ax === "r" ? W - sz.w - w.x : (W - sz.w) / 2 + w.x;
+/** Largeur prise par un dock latéral, à gauche et à droite */
+interface Inset { l: number; r: number }
+
+function place(w: WidgetInstance, W: number, H: number, sz: Size, inset: Inset) {
+  const left = w.ax === "l" ? inset.l + w.x : w.ax === "r" ? W - inset.r - sz.w - w.x : (W - sz.w) / 2 + w.x;
   const top = w.ay === "t" ? w.y : H - sz.h - w.y;
   return { left: clamp(left, 0, Math.max(0, W - sz.w)), top: clamp(top, 0, Math.max(0, H - sz.h)) };
 }
 
-const WidgetFrame = memo(function WidgetFrame({ w, W, H, edit, snap, opacity }: { w: WidgetInstance; W: number; H: number; edit: boolean; snap: number; opacity: number }) {
+const WidgetFrame = memo(function WidgetFrame({ w, W, H, l, r, edit, snap, opacity }: { w: WidgetInstance; W: number; H: number; l: number; r: number; edit: boolean; snap: number; opacity: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [sz, setSz] = useState<Size>({ w: 0, h: 0 });
   const [drag, setDrag] = useState<{ left: number; top: number } | null>(null);
@@ -32,7 +36,7 @@ const WidgetFrame = memo(function WidgetFrame({ w, W, H, edit, snap, opacity }: 
     return () => ro.disconnect();
   }, []);
 
-  const pos = drag ?? place(w, W, H, sz);
+  const pos = drag ?? place(w, W, H, sz, { l, r });
 
   const onDown = (e: React.PointerEvent) => {
     if (!edit || e.button !== 0) return;
@@ -52,7 +56,7 @@ const WidgetFrame = memo(function WidgetFrame({ w, W, H, edit, snap, opacity }: 
     const cx = drag.left + sz.w / 2, cy = drag.top + sz.h / 2;
     const ax = cx < W / 3 ? "l" : cx > (2 * W) / 3 ? "r" : "c";
     const ay = cy > H * 0.6 ? "b" : "t";
-    let x = ax === "l" ? drag.left : ax === "r" ? W - sz.w - drag.left : drag.left - (W - sz.w) / 2;
+    let x = ax === "l" ? drag.left - l : ax === "r" ? W - r - sz.w - drag.left : drag.left - (W - sz.w) / 2;
     if (ax === "c" && Math.abs(x) < 14) x = 0; // aimante au centre
     const y = ay === "t" ? drag.top : H - sz.h - drag.top;
     updateWidget(w.id, (o) => ({ ...o, ax, ay, x: Math.round(x), y: Math.round(y) }));
@@ -112,15 +116,18 @@ export default function Desktop() {
     return () => { removeEventListener("keydown", k); removeEventListener("mousedown", d); };
   }, []);
 
+  const dock = useSettings((s) => s.dock);
+  const tiling = useSettings((s) => s.tiling.on);
+  const inset = dock.pos === "bottom" ? 0 : dockMetrics(dock, tiling).reserve;
   const tone = wallpaperTone({ wallpaper, customWallpapers, linkWallpapers });
   const showWidgets = dsk.widgets && (!SECONDARY || dsk.allScreens);
   const clockColor = tone === "light" ? "#1d1d1f" : "#f6efe0";
 
   return (
     <main className="relative h-full w-full overflow-hidden" style={{ background: "#0b0c0d", ["--clock-color" as string]: clockColor }}
-      onContextMenu={(e) => { e.preventDefault(); if (!dsk.menu) return; setMenu({ x: Math.min(e.clientX, view.w - 230), y: Math.min(e.clientY, view.h - 180) }); }}>
+      onContextMenu={(e) => { e.preventDefault(); if (!dsk.menu) return; setMenu({ x: Math.min(e.clientX, view.w - 230), y: Math.min(e.clientY, view.h - 250) }); }}>
       <Wallpaper />
-      {showWidgets && widgets.filter((w) => w.visible).map((w) => <WidgetFrame key={w.id} w={w} W={view.w} H={view.h} edit={edit && !SECONDARY} snap={dsk.snap} opacity={dsk.opacity} />)}
+      {showWidgets && widgets.filter((w) => w.visible).map((w) => <WidgetFrame key={w.id} w={w} W={view.w} H={view.h} l={dock.pos === "left" ? inset : 0} r={dock.pos === "right" ? inset : 0} edit={edit && !SECONDARY} snap={dsk.snap} opacity={dsk.opacity} />)}
 
       {edit && (
         <div className="glass glass-strong halo-pop absolute left-1/2 top-12 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 text-[13px]">
@@ -135,8 +142,10 @@ export default function Desktop() {
         <div role="menu" className="glass glass-strong halo-pop absolute z-40 w-56 rounded-[var(--radius)] p-1.5" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
           {[
             ...(SECONDARY ? [] : [{ icon: <LayoutGrid size={15} />, label: edit ? "Terminer la modification" : "Modifier les widgets", run: () => setEdit((v) => !v) }]),
+            { icon: <Layers size={15} />, label: "Vue d'ensemble", run: () => call("open_overview", {}) },
+            { icon: <Grip size={15} />, label: "Applications", run: () => call("open_overview", { mode: "apps" }) },
             { icon: <Palette size={15} />, label: "Changer le fond d'écran…", run: () => call("open_settings", { page: "wallpaper" }) },
-            { icon: <SlidersHorizontal size={15} />, label: "Réglages de Halo…", run: () => call("open_settings", { page: "appearance" }) },
+            { icon: <SlidersHorizontal size={15} />, label: "Réglages de Halo…", run: () => call("open_settings", { page: "home" }) },
           ].map((m) => (
             <button key={m.label} type="button" role="menuitem" onClick={() => { setMenu(null); m.run(); }}
               className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-white/10">{m.icon}{m.label}</button>

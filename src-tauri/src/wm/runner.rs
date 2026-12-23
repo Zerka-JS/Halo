@@ -52,6 +52,7 @@ pub fn run(rx: Receiver<Msg>, ui: impl Fn(&str) -> bool, say: impl Fn(Say)) {
                 Msg::Key(keys::Out::Tap) => { ui(&tap); }
                 Msg::Key(keys::Out::Combo(c)) => say(Say::Combo(c)),
                 Msg::Record(on) => if let Ok(mut g) = win::KEYS.lock() { if let Some(k) = g.as_mut() { k.record = on; } },
+                Msg::Hold(on) => e.hold(on),
                 Msg::Reserve(r) => { dirty = true; e.set_reserve(r); }
                 Msg::Config(c) => {
                     dirty = true;

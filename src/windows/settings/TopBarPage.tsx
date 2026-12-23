@@ -119,6 +119,7 @@ export default function TopBarPage() {
         {flag("ccBrightness", "Curseur de luminosité", "Apparaît seulement si l'écran le permet (portable, écran intégré).")}
         {flag("ccMedia", "Lecteur de musique", "Affiché quand un morceau est en cours de lecture.")}
         {flag("ccTheme", "Bouton thème clair / sombre")}
+        {flag("ccTiling", "Bouton du pavage")}
         {flag("ccTaskbar", "Bouton « Masquer la barre Windows »")}
         {flag("ccSettings", "Raccourci vers les réglages")}
         {flag("ccQuit", "Bouton « Quitter Halo »")}

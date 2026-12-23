@@ -45,6 +45,9 @@ struct DockSpec {
     on: bool,
 }
 static DOCK: Mutex<DockSpec> = Mutex::new(DockSpec { w: 720.0, h: 150.0, edge: Edge::Bottom, full: false, reserve: 96.0, bar: 90.0, on: true });
+/// Partie du dock réellement présente à l'écran, par fenêtre : (longueur centrée sur le bord, épaisseur depuis le bord), px logiques.
+/// Le reste de sa fenêtre, vide, laisse passer les clics vers les applications.
+static DOCK_ZONES: Mutex<Vec<(String, f64, f64)>> = Mutex::new(Vec::new());
 const TOPBAR_H: f64 = 32.0;
 fn dock_spec() -> DockSpec { *DOCK.lock().unwrap_or_else(|e| e.into_inner()) }
 
@@ -239,6 +242,9 @@ mod winpos {
         }
     }
 
+    /// Remet une fenêtre au premier plan des fenêtres « toujours devant », sans l'activer ni la déplacer
+    pub fn raise(h: isize) { unsafe { SetWindowPos(h, -1, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } } // -1 = HWND_TOPMOST
+
     // ----- Garde-fou « jamais de barre de titre » -----
     // Retirer les styles ne suffit pas : la bibliothèque de fenêtres (tao) les remet parfois (affichage, masquage, changement de
     // taille…) et la barre « Halo Barre » / « Halo Dock » réapparaît. On sous-classe donc les fenêtres de Halo :
@@ -325,11 +331,15 @@ mod winpos {
         if rgn != 0 { unsafe { SetWindowRgn(h, rgn, 1); } }
     }
 
-    pub fn fit(h: isize, x: i32, y: i32, w: i32, hgt: i32) -> bool {
+    pub fn fit(h: isize, x: i32, y: i32, w: i32, hgt: i32) -> bool { fit_in(h, (x, y, w, hgt), (x, y, w, hgt)) }
+
+    /// Place la fenêtre dans le rectangle `r`, et n'en garde que la partie `z` (les deux en coordonnées écran)
+    pub fn fit_in(h: isize, r: (i32, i32, i32, i32), z: (i32, i32, i32, i32)) -> bool {
+        let (x, y, w, hgt) = r;
         strip_frame(h); // toujours AVANT de mesurer et de découper
         let matches = |v: Rect| v.left == x && v.top == y && v.right - v.left == w && v.bottom - v.top == hgt;
         // Déjà au bon endroit : on ne touche à rien (cet appel est refait régulièrement par la surveillance des écrans)
-        if let Some(v) = visible_rect(h) { if matches(v) { clip(h, x, y, w, hgt); return true; } }
+        if let Some(v) = visible_rect(h) { if matches(v) { clip(h, z.0, z.1, z.2, z.3); return true; } }
         let (mut rx, mut ry, mut rw, mut rh) = (x, y, w, hgt);
         for _ in 0..4 {
             if unsafe { SetWindowPos(h, 0, rx, ry, rw, rh, SWP_NOZORDER | SWP_NOACTIVATE) } == 0 { return false; }
@@ -340,7 +350,7 @@ mod winpos {
             rw -= (v.right - v.left) - w; rh -= (v.bottom - v.top) - hgt;
             if rw < 1 || rh < 1 { break; }
         }
-        clip(h, x, y, w, hgt);
+        clip(h, z.0, z.1, z.2, z.3);
         true
     }
 }
@@ -415,7 +425,21 @@ fn place_dock(app: &AppHandle) {
                 Edge::Left => (g.x, top + (bottom - top - dh) / 2),
                 Edge::Right => (g.x + g.w as i32 - dw, top + (bottom - top - dh) / 2),
             };
-            place_window(&w, x, y, dw as u32, dh as u32);
+            let zone = DOCK_ZONES.lock().ok().and_then(|z| z.iter().find(|z| z.0 == w.label()).map(|z| (z.1, z.2)));
+            let Some((zl, zt)) = zone else { place_window(&w, x, y, dw as u32, dh as u32); continue };
+            let (long, thick) = if d.edge == Edge::Bottom { (dw, dh) } else { (dh, dw) };
+            let (zl, zt) = (fit(zl, long), fit(zt, thick));
+            let off = (long - zl) / 2;
+            let z = match d.edge {
+                Edge::Bottom => (x + off, y + dh - zt, zl, zt),
+                Edge::Left => (x, y + off, zt, zl),
+                Edge::Right => (x + dw - zt, y + off, zt, zl),
+            };
+            #[cfg(windows)]
+            { if let Ok(h) = w.hwnd() { winpos::fit_in(h.0 as isize, (x, y, dw, dh), z); } }
+            // Sans découpe de fenêtre, seul le dock masqué (une bande de quelques pixels) réduit la sienne
+            #[cfg(not(windows))]
+            { let r = if zt < 10 { z } else { (x, y, dw, dh) }; place_window(&w, r.0, r.1, r.2.max(1) as u32, r.3.max(1) as u32); }
         }
     }
 }
@@ -606,7 +630,15 @@ fn start_fullscreen_watch(app: AppHandle) {
                     let o = v.origin();
                     if !soft.contains(&o) { continue; }
                     let r = reveals.entry(o).or_default();
-                    let (at_top, at_bottom) = cur.map(|c| fullscreen::edge_of(c, &v.rect)).unwrap_or((false, false));
+                    let (at_top, mut at_bottom) = cur.map(|c| fullscreen::edge_of(c, &v.rect)).unwrap_or((false, false));
+                    if let Some((x, y)) = cur {
+                        let side = |at: bool| at && y >= v.rect.top && y < v.rect.bottom;
+                        match dock_spec().edge {
+                            Edge::Bottom => {}
+                            Edge::Left => at_bottom = side(x >= v.rect.left - 2 && x <= v.rect.left + 1),
+                            Edge::Right => at_bottom = side(x >= v.rect.right - 2 && x <= v.rect.right + 1),
+                        }
+                    }
                     let inside = |base: &str, shown: bool| -> bool {
                         if !shown { return false; }
                         match (cur, bar_rect(&app, base, o)) {
@@ -720,6 +752,16 @@ fn fit_dock(app: AppHandle, width: f64, height: f64, bar: Option<f64>, edge: Opt
     }
 }
 
+/// Partie du dock de cette fenêtre qui doit réagir à la souris (sans valeur : toute la fenêtre)
+#[tauri::command]
+fn dock_zone(window: tauri::WebviewWindow, long: Option<f64>, thick: Option<f64>) {
+    if let Ok(mut z) = DOCK_ZONES.lock() {
+        z.retain(|x| x.0 != window.label());
+        if let (Some(l), Some(t)) = (long, thick) { z.push((window.label().to_string(), l, t)); }
+    }
+    place_dock(window.app_handle());
+}
+
 /// La barre qui s'agrandit (centre de contrôle) est celle de l'écran où l'on a cliqué
 #[tauri::command]
 fn set_topbar_expanded(window: tauri::WebviewWindow, expanded: bool) {
@@ -775,26 +817,58 @@ fn power_run(_action: &str) -> bool { false }
 
 // ---------- Applications ouvertes ----------
 #[derive(Serialize)]
-struct AppWindow { id: isize, pid: u32, name: String, title: String, path: String, min: bool }
+struct AppWindow { id: isize, pid: u32, name: String, title: String, path: String, min: bool, x: i32, y: i32, w: i32, h: i32 }
 
 /// Une entrée par fenêtre, comme dans Alt + Tab. Afficher, réduire et fermer passent par `wm_action` (« focus:id », « min:id », « close:id »).
 #[tauri::command]
 async fn list_windows() -> Vec<AppWindow> {
     #[cfg(windows)]
-    { wm::win::apps().into_iter().map(|a| AppWindow { id: a.id, pid: a.pid, name: a.name, title: a.title, path: a.path, min: a.min }).collect() }
+    { wm::win::apps().into_iter().map(|a| AppWindow { id: a.id, pid: a.pid, name: a.name, title: a.title, path: a.path, min: a.min, x: a.rect.x, y: a.rect.y, w: a.rect.w, h: a.rect.h }).collect() }
     #[cfg(not(windows))]
     { Vec::new() } // Linux : à faire (X11 _NET_CLIENT_LIST / wlr-foreign-toplevel)
 }
 
 #[tauri::command]
-async fn app_icon(path: String) -> Option<String> {
+async fn app_icon(app: AppHandle, path: String) -> Option<String> {
     #[cfg(windows)]
     {
-        let s = ps("Add-Type -AssemblyName System.Drawing; $i=[System.Drawing.Icon]::ExtractAssociatedIcon($env:HALO_ARG); if($i){$m=New-Object IO.MemoryStream; $i.ToBitmap().Save($m,[System.Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($m.ToArray())}", Some(("HALO_ARG", &path)))?;
-        return if s.is_empty() { None } else { Some(s) };
+        // Une fois par programme : l'icône (64 px) est ensuite gardée dans exe-icons.json
+        static CACHE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+        let file = cfg_dir(&app).map(|d| d.join("exe-icons.json"));
+        let Ok(mut g) = CACHE.lock() else { return None };
+        let map = g.get_or_insert_with(|| file.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default());
+        if let Some(i) = map.get(&path) { return Some(i.clone()); }
+        let icon = sharp_icon(&path).or_else(|| small_icon(&path))?;
+        if map.len() > 300 { map.clear(); }
+        map.insert(path, icon.clone());
+        if let (Some(p), Ok(t)) = (file, serde_json::to_string(map)) { let _ = std::fs::write(p, t); }
+        return Some(icon);
     }
     #[cfg(not(windows))]
-    { let _ = path; None }
+    { let _ = (app, path); None }
+}
+
+/// Icône 64 px demandée à l'Explorateur (même script que pour la grille d'applications)
+#[cfg(windows)]
+fn sharp_icon(path: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let dir = std::env::temp_dir();
+    let (script, input) = (dir.join("halo-icon1.ps1"), dir.join("halo-icon1-in.txt"));
+    std::fs::write(&script, ICON_SCRIPT).ok()?;
+    std::fs::write(&input, path).ok()?;
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg("-In").arg(&input)
+        .creation_flags(0x0800_0000).output().ok()?;
+    let b = String::from_utf8_lossy(&out.stdout).trim().split_once('\t')?.1.trim().to_string();
+    if b.is_empty() { None } else { Some(b) }
+}
+/// Plan B : l'icône 32 px du fichier
+#[cfg(windows)]
+fn small_icon(path: &str) -> Option<String> {
+    {
+        let s = ps("Add-Type -AssemblyName System.Drawing; $i=[System.Drawing.Icon]::ExtractAssociatedIcon($env:HALO_ARG); if($i){$m=New-Object IO.MemoryStream; $i.ToBitmap().Save($m,[System.Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($m.ToArray())}", Some(("HALO_ARG", path)))?;
+        if s.is_empty() { None } else { Some(s) }
+    }
 }
 
 #[tauri::command]
@@ -1488,18 +1562,32 @@ fn show_overview(app: &AppHandle, mode: &str) {
     if !open && same && now_ms().saturating_sub(OVERVIEW_HIDDEN.load(Ordering::Relaxed)) < 300 { return; }
     if let Ok(mut m) = OVERVIEW_MODE.lock() { *m = mode.to_string(); }
     let Some(g) = geo_active(app) else { return };
-    // La barre du haut et le dock restent visibles et utilisables autour
-    let r = reserves();
+    // La barre du haut et le dock restent visibles et utilisables. Un panneau borde la vue ; un dock flottant est posé dessus,
+    // et l'interface lui laisse la place (« pad » : gauche, droite, bas)
+    let d = dock_spec();
+    let (r, pad) = { let r = reserves(); if d.full { (r, [0.0; 3]) } else { (wm::Reserve { top: r.top, left: 0.0, right: 0.0, bottom: 0.0 }, [r.left, r.right, r.bottom]) } };
     let px = |v: f64| (v * g.s) as i32;
     let (x, y) = (g.x + px(r.left), g.y + px(r.top));
     let (width, height) = ((g.w as i32 - px(r.left) - px(r.right)).max(300), (g.h as i32 - px(r.top) - px(r.bottom)).max(300));
     if !open { place_window(&w, x, y, width as u32, height as u32); }
     OVERVIEW_SHOWN.store(now_ms(), Ordering::Relaxed);
-    let _ = app.emit_to("overview", "halo-overview", serde_json::json!({ "mode": mode, "x": x - g.x, "y": y - g.y, "sx": g.x, "sy": g.y, "scale": g.s }));
+    wm::hold(true);
+    let _ = app.emit("halo-overview", serde_json::json!({ "mode": mode, "x": x - g.x, "y": y - g.y, "pad": pad }));
     let _ = w.show();
     #[cfg(windows)]
     { if let Ok(h) = w.hwnd() { winpos::strip_frame(h.0 as isize); } }
     let _ = w.set_focus();
+    raise_bars(app);
+}
+
+/// Repose le dock et la barre du haut au-dessus de la vue d'ensemble
+fn raise_bars(app: &AppHandle) {
+    #[cfg(windows)]
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("dock") || label.starts_with("topbar") { if let Ok(h) = w.hwnd() { winpos::raise(h.0 as isize); } }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 fn hide_overview_win(app: &AppHandle) {
@@ -1507,8 +1595,9 @@ fn hide_overview_win(app: &AppHandle) {
     #[cfg(windows)]
     { if let Ok(h) = w.hwnd() { wm::win::thumbs(h.0 as isize, &[]); } }
     if w.is_visible().unwrap_or(false) { OVERVIEW_HIDDEN.store(now_ms(), Ordering::Relaxed); }
+    wm::hold(false);
     let _ = w.hide();
-    let _ = app.emit_to("overview", "halo-overview", serde_json::Value::Null);
+    let _ = app.emit("halo-overview", serde_json::Value::Null);
 }
 
 #[tauri::command]
@@ -1521,14 +1610,14 @@ fn hide_overview(app: AppHandle) { hide_overview_win(&app); }
 
 #[derive(serde::Deserialize)]
 #[cfg_attr(not(windows), allow(dead_code))]
-struct Thumb { id: isize, x: i32, y: i32, w: i32, h: i32 }
+struct Thumb { id: isize, x: i32, y: i32, w: i32, h: i32, /** Partie de la fenêtre à montrer (gauche, haut, droite, bas ; de 0 à 1) */ crop: Option<[f64; 4]> }
 /// Images en direct des fenêtres, dessinées par Windows dans la vue d'ensemble (pixels physiques, relatifs à sa fenêtre)
 #[tauri::command]
 fn overview_thumbs(app: AppHandle, items: Vec<Thumb>) {
     #[cfg(windows)]
     if let Some(w) = app.get_webview_window("overview") {
         if !w.is_visible().unwrap_or(false) { return; }
-        let v: Vec<(isize, wm::layout::Rect)> = items.iter().map(|t| (t.id, wm::layout::Rect::new(t.x, t.y, t.w, t.h))).collect();
+        let v: Vec<(isize, wm::layout::Rect, [f64; 4])> = items.iter().filter(|t| t.w > 1 && t.h > 1).map(|t| (t.id, wm::layout::Rect::new(t.x, t.y, t.w, t.h), t.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]))).collect();
         if let Ok(h) = w.hwnd() { wm::win::thumbs(h.0 as isize, &v); }
     }
     #[cfg(not(windows))]
@@ -1610,7 +1699,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Mutex::new(System::new()))
         .invoke_handler(tauri::generate_handler![
-            fit_dock, set_shell_mode, set_topbar_expanded, quit, list_windows, app_icon,
+            fit_dock, dock_zone, set_shell_mode, set_topbar_expanded, quit, list_windows, app_icon,
             list_downloads, launch, get_system_status, system_stats,
             set_volume, set_mute, audio_device, audio_meter, media_control, fetch_cover, get_brightness, set_brightness,
             load_settings, save_settings, save_wallpaper, read_wallpaper, delete_wallpaper, media_chunk, media_path, read_media, power_action, list_background, quit_background,
@@ -1629,6 +1718,7 @@ pub fn run() {
                 if let tauri::WindowEvent::Focused(false) = event {
                     if now_ms().saturating_sub(OVERVIEW_SHOWN.load(Ordering::Relaxed)) > 400 { hide_overview_win(window.app_handle()); }
                 }
+                if let tauri::WindowEvent::Focused(true) = event { raise_bars(window.app_handle()); }
             }
             // La recherche se referme dès qu'elle perd le focus (sauf juste après son ouverture)
             if window.label() == "search" {

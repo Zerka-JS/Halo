@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AppWindow, Plus, Trash2 } from "lucide-react";
 import { newId, updateSettings, useSettings, type TileRule } from "../../lib/settings";
-import { useRunningApps } from "../../hooks/useRunningApps";
+import { useExeIcons, useRunningApps } from "../../hooks/useRunningApps";
 import { Btn, Notice, PageHeader, Row, Section, Select, TextInput } from "../../components/ui";
 
 const MODES: { value: TileRule["mode"]; label: string }[] = [
@@ -13,7 +13,8 @@ const SPACES = [{ value: "0", label: "Espace affiché" }, ...Array.from({ length
 export default function RulesPage({ active }: { active: boolean }) {
   const rules = useSettings((s) => s.tiling.rules);
   const on = useSettings((s) => s.tiling.on);
-  const { apps, icons } = useRunningApps(active ? 3000 : 60_000);
+  const apps = useRunningApps(active ? 3000 : 60_000);
+  const icons = useExeIcons(apps.map((a) => a.path));
   const [exe, setExe] = useState("");
   const setRules = (fn: (r: TileRule[]) => TileRule[]) => updateSettings((s) => ({ ...s, tiling: { ...s.tiling, rules: fn(s.tiling.rules) } }));
   const patch = (id: string, p: Partial<TileRule>) => setRules((r) => r.map((x) => (x.id === id ? { ...x, ...p } : x)));

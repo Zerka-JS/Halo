@@ -17,7 +17,13 @@ export function score(name: string, q: string): number {
   const tokens = q.split(" ");
   if (tokens.length > 1 && tokens.every((t) => name.includes(t))) return 55;
   if (q.length >= 2 && words.map((w) => w[0]).join("").startsWith(q)) return 50;   // "vsc" → Visual Studio Code
-  if (q.length >= 3) { let j = 0; for (const c of name) if (c === q[j]) j++; if (j === q.length) return 30; }
+  // Lettres dans l'ordre (« frfx » → Firefox) : à partir d'un début de mot, et sans s'éparpiller
+  if (q.length >= 3) for (let i = 0; i < name.length; i++) {
+    if (name[i] !== q[0] || (i > 0 && /[a-z0-9]/.test(name[i - 1]))) continue;
+    let j = 1, k = i;
+    while (j < q.length && ++k < name.length) if (name[k] === q[j]) j++;
+    if (j === q.length && k - i < q.length * 3) return 30;
+  }
   return 0;
 }
 

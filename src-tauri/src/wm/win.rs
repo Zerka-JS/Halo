@@ -1,6 +1,9 @@
 //! Côté Windows du pavage : lecture et placement des fenêtres, évènements du système, clavier et molette, contour de la fenêtre active.
 //! Appels Win32 directs, comme dans le reste de Halo : aucune dépendance en plus.
 
+// Chaque module de Halo déclare ses propres structures (RECT, MONITORINFOEXW…), de même forme en mémoire
+#![allow(clashing_extern_declarations)]
+
 use super::engine::{is_app, Corners, Ev, Facts, Monitor, Os, Ring};
 use super::keys::{Held, Key, Keys, Out, Verdict};
 use super::layout::{Id, Rect};
@@ -95,6 +98,7 @@ extern "system" {
     fn DwmFlush() -> i32;
     fn DwmRegisterThumbnail(dst: isize, src: isize, t: *mut isize) -> i32;
     fn DwmUnregisterThumbnail(t: isize) -> i32;
+    fn DwmQueryThumbnailSourceSize(t: isize, size: *mut Point) -> i32;
     fn DwmUpdateThumbnailProperties(t: isize, p: *const ThumbProps) -> i32;
 }
 #[link(name = "shcore")]
@@ -210,7 +214,16 @@ pub fn read_facts(h: isize) -> Option<Facts> {
 
 // ───────────── Applications ouvertes (dock, vue d'ensemble) ─────────────
 
-pub struct AppWin { pub id: isize, pub pid: u32, pub name: String, pub title: String, pub path: String, pub min: bool }
+pub struct AppWin { pub id: isize, pub pid: u32, pub name: String, pub title: String, pub path: String, pub min: bool, pub rect: Rect }
+
+/// Place de la fenêtre ; pour une fenêtre réduite, celle qu'elle retrouvera
+fn size_of(h: isize, min: bool) -> Rect {
+    if min {
+        let mut p = Placement { length: std::mem::size_of::<Placement>() as u32, ..Placement::default() };
+        if unsafe { GetWindowPlacement(h, &mut p) } != 0 { return to_rect(p.normal); }
+    }
+    raw_rect(h).map(to_rect).unwrap_or(Rect::new(0, 0, 0, 0))
+}
 
 /// Fenêtres d'applications, comme dans Alt + Tab
 pub fn apps() -> Vec<AppWin> {
@@ -220,7 +233,7 @@ pub fn apps() -> Vec<AppWin> {
         let Some(f) = read_facts(h) else { continue };
         if !is_app(&f) { continue; }
         let (pid, path) = owner_path(h, &f.class);
-        v.push(AppWin { id: h, pid, name: stem(&path), title: f.title, path, min: f.iconic });
+        v.push(AppWin { id: h, pid, name: stem(&path), title: f.title, path, min: f.iconic, rect: size_of(h, f.iconic) });
     }
     // Ordre stable (celui de l'ouverture des programmes), pour que le dock ne change pas à chaque clic
     v.sort_by_key(|a| (a.pid, a.id));
@@ -440,19 +453,28 @@ fn create_ring() {
 
 static THUMBS: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new()); // (fenêtre, miniature)
 
-/// Affiche dans `dst` l'image en direct des fenêtres demandées (rectangles en pixels, relatifs à `dst`). Liste vide : tout retirer.
-pub fn thumbs(dst: isize, items: &[(isize, Rect)]) {
+/// Affiche dans `dst` l'image en direct des fenêtres demandées : rectangle en pixels relatif à `dst`, et partie de la fenêtre à montrer
+/// (gauche, haut, droite, bas ; de 0 à 1). Une fenêtre peut y figurer plusieurs fois, en morceaux : Windows dessine toujours ces images
+/// par-dessus l'interface, qui les découpe donc autour de ce qui doit rester visible. Liste vide : tout retirer.
+pub fn thumbs(dst: isize, items: &[(isize, Rect, [f64; 4])]) {
     let Ok(mut cur) = THUMBS.lock() else { return };
-    cur.retain(|(id, t)| { let keep = items.iter().any(|i| i.0 == *id); if !keep { unsafe { DwmUnregisterThumbnail(*t); } } keep });
-    for (id, r) in items {
-        let t = match cur.iter().find(|c| c.0 == *id) {
-            Some(c) => c.1,
-            None => { let mut t = 0; if unsafe { DwmRegisterThumbnail(dst, *id, &mut t) } != 0 { continue; } cur.push((*id, t)); t }
+    // Reprendre les miniatures déjà ouvertes évite tout clignotement
+    let mut old = std::mem::take(&mut *cur);
+    for (id, r, crop) in items {
+        let t = match old.iter().position(|c| c.0 == *id) {
+            Some(i) => old.swap_remove(i).1,
+            None => { let mut t = 0; if unsafe { DwmRegisterThumbnail(dst, *id, &mut t) } != 0 { continue; } t }
         };
-        // Destination, opacité, visible, zone cliente
-        let p = ThumbProps { flags: 1 | 4 | 8 | 16, dest: WRect { left: r.x, top: r.y, right: r.right(), bottom: r.bottom() }, source: WRect::default(), opacity: 255, visible: 1, client_only: 0 };
+        cur.push((*id, t));
+        let mut size = Point::default();
+        let known = unsafe { DwmQueryThumbnailSourceSize(t, &mut size) } == 0 && size.x > 0 && size.y > 0;
+        let at = |v: f64, n: i32| (v.clamp(0.0, 1.0) * n as f64).round() as i32;
+        let source = WRect { left: at(crop[0], size.x), top: at(crop[1], size.y), right: at(crop[2], size.x), bottom: at(crop[3], size.y) };
+        // Destination, partie de la source, opacité, visible, fenêtre entière
+        let p = ThumbProps { flags: 1 | if known { 2 } else { 0 } | 4 | 8 | 16, dest: WRect { left: r.x, top: r.y, right: r.right(), bottom: r.bottom() }, source, opacity: 255, visible: 1, client_only: 0 };
         unsafe { DwmUpdateThumbnailProperties(t, &p); }
     }
+    for (_, t) in old { unsafe { DwmUnregisterThumbnail(t); } }
 }
 
 // ───────────── Évènements du système ─────────────

@@ -97,7 +97,7 @@ export interface TopBarCfg {
   control: boolean; clock: boolean; power: boolean;
   wheelVolume: boolean; confirmPower: boolean;
   /** Tuiles du centre de contrôle */
-  ccVolume: boolean; ccBrightness: boolean; ccMedia: boolean; ccTheme: boolean; ccTaskbar: boolean; ccSettings: boolean; ccQuit: boolean;
+  ccVolume: boolean; ccBrightness: boolean; ccMedia: boolean; ccTheme: boolean; ccTiling: boolean; ccTaskbar: boolean; ccSettings: boolean; ccQuit: boolean;
 }
 
 /** Recherche d'applications (Alt + Espace) */
@@ -244,7 +244,7 @@ export const DEFAULTS: Settings = {
     bg: "glass", size: 13, gap: 14, label: true,
     search: true, background: true, network: true, volume: true, battery: true, batteryPercent: true, control: true, clock: true, power: true,
     wheelVolume: true, confirmPower: true,
-    ccVolume: true, ccBrightness: true, ccMedia: true, ccTheme: true, ccTaskbar: true, ccSettings: true, ccQuit: true,
+    ccVolume: true, ccBrightness: true, ccMedia: true, ccTheme: true, ccTiling: true, ccTaskbar: true, ccSettings: true, ccQuit: true,
   },
   dock: { size: 52, magnify: true, zoom: 1.6, labels: true, indicators: true, search: true, settings: true, downloads: true, trash: true,
           gap: 10, range: 150, spring: "normal", bounce: true, tipDelay: 0, iconRadius: 22, barRadius: 26,

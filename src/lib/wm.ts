@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call, inTauri, on } from "./tauri";
 import { resolveBindings } from "./actions";
-import { useSettings } from "./settings";
+import { updateSettings, useSettings } from "./settings";
 import { useMotion } from "./motion";
 
 // ───────────── État du gestionnaire de fenêtres (Rust, src-tauri/src/wm) ─────────────
@@ -16,6 +17,8 @@ export interface WmState {
   focus: { id: number; title: string; exe: string } | null;
   /** Programmes en administrateur que Halo ne peut pas déplacer */
   elevated: string[];
+  /** Fenêtres réduites */
+  mins: WmWin[];
 }
 
 let state: WmState | null = null;
@@ -41,6 +44,26 @@ export function useWm(): WmState | null {
   return s;
 }
 
+/** Rang de l'écran où se trouve cette fenêtre de Halo (barre du haut, dock) parmi ceux du moteur */
+export function useMyOut(wm: WmState | null): number {
+  const sig = wm?.outs.map((o) => `${o.x},${o.y},${o.w},${o.h}`).join("|") ?? "";
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const outs = state?.outs ?? [];
+    if (!inTauri || outs.length < 2) { setI(0); return; }
+    let alive = true;
+    Promise.all([getCurrentWindow().outerPosition(), getCurrentWindow().outerSize()]).then(([p, s]) => {
+      const x = p.x + s.width / 2, y = p.y + 4;
+      const k = outs.findIndex((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
+      if (alive) setI(Math.max(0, k));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [sig]);
+  return i;
+}
+
+export const toggleTiling = () => updateSettings((s) => ({ ...s, tiling: { ...s.tiling, on: !s.tiling.on } }));
+
 export const wmAction = (action: string) => { call("wm_action", { action }); };
 
 /** À appeler dans UNE seule fenêtre (barre du haut principale) : transmet au moteur les réglages et les combinaisons de touches */
@@ -58,4 +81,6 @@ export function useWmConfig() {
       modKey: k.mod, tap: k.tap, wheel: k.wheel, binds: resolveBindings(k).map((b) => [b.keys, b.action]),
     } });
   }, [t, k, accent, ms]);
+  // « Suspendre ou reprendre le pavage » au clavier : le réglage change ici, le moteur suit
+  useEffect(() => on("halo-toggle-tiling", toggleTiling), []);
 }
